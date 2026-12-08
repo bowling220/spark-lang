@@ -695,18 +695,23 @@ func sparkLen<T: Collection>(_ v: T) -> Int { v.count }
 func sparkTrim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 func sparkUpper(_ s: String) -> String { s.uppercased() }
 func sparkLower(_ s: String) -> String { s.lowercased() }
+protocol SparkNumeric { var sparkDouble: Double { get } }
+extension Double: SparkNumeric { var sparkDouble: Double { self } }
+extension Int: SparkNumeric { var sparkDouble: Double { Double(self) } }
+extension SparkValue: SparkNumeric { var sparkDouble: Double { self.doubleValue } }
+
 func sparkRound(_ v: Int, _ digits: Int = 0) -> Int { v }
-func sparkRound(_ v: Double, _ digits: Int = 0) -> Double { let f = pow(10.0, Double(digits)); return (v * f).rounded() / f }
-func sparkRound(_ v: SparkValue, _ digits: Int = 0) -> Double { sparkRound(v.doubleValue, digits) }
-func sparkDistanceKm(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
-  let r = 6371.0
-  let dLat = (lat2 - lat1) * .pi / 180
-  let dLon = (lon2 - lon1) * .pi / 180
-  let a = sin(dLat / 2) * sin(dLat / 2) + cos(lat1 * .pi / 180) * cos(lat2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
-  return (r * 2 * atan2(sqrt(a), sqrt(1 - a)) * 1000).rounded() / 1000
+func sparkRound<T: SparkNumeric>(_ v: T, _ digits: Int = 0) -> Double {
+  let f = pow(10.0, Double(digits))
+  return (v.sparkDouble * f).rounded() / f
 }
-func sparkDistanceKm(_ lat1: SparkValue, _ lon1: SparkValue, _ lat2: SparkValue, _ lon2: SparkValue) -> Double {
-  sparkDistanceKm(lat1.doubleValue, lon1.doubleValue, lat2.doubleValue, lon2.doubleValue)
+func sparkDistanceKm<A: SparkNumeric, B: SparkNumeric, C: SparkNumeric, D: SparkNumeric>(_ lat1: A, _ lon1: B, _ lat2: C, _ lon2: D) -> Double {
+  let a1 = lat1.sparkDouble, o1 = lon1.sparkDouble, a2 = lat2.sparkDouble, o2 = lon2.sparkDouble
+  let r = 6371.0
+  let dLat = (a2 - a1) * .pi / 180
+  let dLon = (o2 - o1) * .pi / 180
+  let a = sin(dLat / 2) * sin(dLat / 2) + cos(a1 * .pi / 180) * cos(a2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
+  return (r * 2 * atan2(sqrt(a), sqrt(1 - a)) * 1000).rounded() / 1000
 }
 func sparkContains(_ s: String, _ sub: String) -> Bool { s.contains(sub) }
 func sparkContains<T: Equatable>(_ arr: [T], _ item: T) -> Bool { arr.contains(item) }
