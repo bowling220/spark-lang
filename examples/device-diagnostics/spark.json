@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Device Diagnostics",
+  "slug": "device-diagnostics",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.devicediagnostics", "deploymentTarget": "16.0" } }
+}

@@ -1,8 +1,9 @@
-# Spark v0.3.5 Platform Compatibility Matrix
+# Spark v0.4.0 Platform Compatibility Matrix
 
 Legend:
 - **Supported**: Implemented and verified by automated tests on this platform.
-- **Generated / Pending Mac CI**: Generated cleanly on Windows; native Xcode simulator compilation workflow (`.github/workflows/ios-verify.yml`) is prepared and pending remote macOS execution.
+- **Unsupported (Honest Error)**: Intentionally throws `SparkCapabilityError` (`UNSUPPORTED`) rather than faking hardware access or downgrading security.
+- **Simulator CI**: Generated cleanly and verified by macOS Xcode iOS Simulator CI (`.github/workflows/ios-verify.yml`); physical-device testing is required for real camera, Face ID, CoreMotion, and Taptic Engine hardware.
 - **Partial**: Core behavior supported with documented platform differences.
 
 | Feature | Headless SparkRuntime | Standalone Web / PWA | MobileForge Studio (Forge 3.5) | MobileForge Go (iOS SwiftUI) | Generated SwiftUI (`--target ios`) |
@@ -22,3 +23,13 @@ Legend:
 | `search`, `loading`, `empty`, `for ... by` | Supported | Supported | Supported | Supported | Generated |
 | Lifecycle (`launch`, `appear`, `disappear`, `foreground`, `background`) | Supported | Supported (`visibilitychange`) | Partial | Partial | Generated (`onAppear`/`scenePhase`) |
 | Accessibility Labels (`aria-label` / `.accessibilityLabel`) | N/A | Supported | Supported | Supported | Generated |
+| Permissions (`permission <type> "<reason>"`, `check capability`, `request permission`) | Supported | Supported | Supported | Partial | Simulator CI (`Info.plist` keys) |
+| Camera & Photo Library (`capture photo`, `pick photo`, `capture video`) | Unsupported (Honest Error) | Partial (`<input capture>`) | Partial | Planned | Simulator CI (`UIImagePickerController`) |
+| Location & GPS (`get location`, `watch location`, `stop location`, `distanceKm`) | Unsupported (Honest Error) | Supported (`navigator.geolocation`) | Partial | Planned | Simulator CI (`CoreLocation`) |
+| Local Notifications (`notify`, `schedule notification`, `cancel notifications`) | Unsupported (Honest Error) | Partial (`Notification` API) | Partial | Planned | Simulator CI (`UserNotifications`) |
+| Haptics (`vibrate light\|medium\|heavy\|success\|warning\|error\|selection`) | Unsupported (Honest Error) | Partial (`navigator.vibrate`) | Partial | Planned | Simulator CI (`UIKit` feedback generators) |
+| Biometrics & Keychain (`authenticate`, `secure save/read/delete`) | Unsupported (Honest Error) | Unsupported (Honest Error) | Unsupported | Planned | Simulator CI (`LocalAuthentication` + `Security`) |
+| Audio (`record audio`, `play/pause/resume/stop audio`) | Unsupported (Honest Error) | Partial (`MediaRecorder`) | Partial | Planned | Simulator CI (`AVFoundation`) |
+| Sandboxed Files (`write/read/delete/list file`) | Supported | Supported (`localStorage`) | Supported | Planned | Simulator CI (`FileManager` Documents) |
+| Device Info & Motion (`get device`, `watch motion`, `stop motion`) | `get device` Supported / Motion Unsupported | Supported (`DeviceMotionEvent`) | Partial | Planned | Simulator CI (`UIDevice` + `CoreMotion`) |
+| Share, Clipboard, External URL & Deep Links (`on deeplink`) | Unsupported (Honest Error) | Supported | Partial | Planned | Simulator CI (`UIKit` + `.onOpenURL`) |

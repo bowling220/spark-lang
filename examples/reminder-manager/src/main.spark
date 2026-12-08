@@ -1,0 +1,51 @@
+app "Reminder Manager"
+theme dark mint
+
+permission notifications "Deliver local reminders and scheduled alerts."
+
+var reminderTitle = ""
+var reminderBody = "Time to check in!"
+var scheduleTime = "2026-12-09T09:00:00Z"
+var lastTapped = "None"
+save reminders = []
+
+on notification(payload):
+  set lastTapped to payload.title
+  toast "Opened reminder: {payload.title}"
+
+screen Home:
+  title "Reminders"
+  subtitle "Local & repeating notifications"
+  note "Last tapped: {lastTapped}"
+
+  card:
+    input "Reminder title..." -> reminderTitle
+    input "Message..." -> reminderBody
+    row:
+      button "Notify Now":
+        try:
+          notify reminderTitle message reminderBody
+          push reminderTitle to reminders
+          vibrate success
+          toast "Notification sent"
+        catch error:
+          toast error.message
+      ghost button "Schedule Daily":
+        try:
+          schedule notification reminderTitle at scheduleTime repeat daily
+          push reminderTitle to reminders
+          toast "Daily reminder scheduled"
+        catch error:
+          toast error.message
+
+    ghost button "Cancel All":
+      try:
+        cancel notifications
+        toast "Pending notifications cleared"
+      catch error:
+        toast error.message
+
+  card:
+    subtitle "Scheduled ({len(reminders)})"
+    for item in reminders:
+      text "• {item}"

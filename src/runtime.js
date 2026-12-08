@@ -1,14 +1,28 @@
-// Independent headless Spark v0.3.0 Runtime — supports functions, components,
-// reusable actions, lexical scoping, lifecycle hooks, and async HTTP fetch with try/catch.
+// Independent headless Spark v0.4.0 Runtime — supports functions, components,
+// reusable actions, lexical scoping, lifecycle hooks, async HTTP fetch, and Native Mobile APIs.
 import { evalSparkExpr, interpolateSpark } from './stdlib.js';
 import { safeSparkFetch } from './network.js';
+import { createDefaultCapabilityAdapter } from './capabilities.js';
+
+const NATIVE_ACTION_TYPES = new Set([
+  'capturePhoto', 'pickPhoto', 'captureVideo',
+  'getLocation', 'watchLocation', 'stopLocation',
+  'notifyLocal', 'scheduleNotification', 'cancelNotifications',
+  'vibrate', 'authenticate', 'secureSave', 'secureRead', 'secureDelete',
+  'recordAudio', 'stopRecording', 'playAudio', 'pauseAudio', 'resumeAudio', 'stopAudio',
+  'writeFile', 'readFile', 'deleteFile', 'listFiles',
+  'getDevice', 'watchMotion', 'stopMotion',
+  'share', 'copyClipboard', 'readClipboard', 'openUrl',
+  'requestPermission', 'checkCapability'
+]);
 
 export class SparkRuntime {
-  constructor(ast, { storage = null, fetchImpl = null, networkPermissions = null, onConfirm = null, onAlert = null } = {}) {
+  constructor(ast, { storage = null, fetchImpl = null, networkPermissions = null, capabilities = null, onConfirm = null, onAlert = null } = {}) {
     this.ast = ast;
     this.storage = storage;
     this.fetchImpl = fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
     this.networkPermissions = networkPermissions || { allowedHosts: null, timeoutMs: 10000 };
+    this.capabilities = capabilities || createDefaultCapabilityAdapter();
     this.onConfirm = onConfirm || (() => true);
     this.onAlert = onAlert || null;
 
@@ -26,6 +40,8 @@ export class SparkRuntime {
     this.toasts = [];
     this.alerts = [];
     this.activeControllers = new Set();
+    this.locationUnsub = null;
+    this.motionUnsub = null;
     this.reset({ clearStorage: false });
   }
 
@@ -39,6 +55,7 @@ export class SparkRuntime {
 
   reset({ clearStorage = true } = {}) {
     this.cancelRequests();
+    this.cancelSubscriptions();
     const next = Object.create(null);
     for (const v of this.ast.variables || []) {
       next[v.name] = evalSparkExpr(v.expr, next, {}, this.functions);
@@ -66,6 +83,22 @@ export class SparkRuntime {
       try { ctrl.abort(); } catch {}
     }
     this.activeControllers.clear();
+  }
+
+  cancelSubscriptions() {
+    if (typeof this.locationUnsub === 'function') {
+      try { this.locationUnsub(); } catch {}
+    }
+    this.locationUnsub = null;
+    if (typeof this.motionUnsub === 'function') {
+      try { this.motionUnsub(); } catch {}
+    }
+    this.motionUnsub = null;
+  }
+
+  dispose() {
+    this.cancelRequests();
+    this.cancelSubscriptions();
   }
 
   persistState() {
@@ -97,6 +130,21 @@ export class SparkRuntime {
 
   async background() {
     if (this.ast.lifecycle?.background?.length) await this.executeActionsAsync(this.ast.lifecycle.background);
+    this.cancelSubscriptions();
+  }
+
+  async handleDeepLink(url) {
+    const dl = this.ast.lifecycle?.deeplink;
+    if (dl?.actions?.length) {
+      await this.executeActionsAsync(dl.actions, { [dl.param || 'link']: url });
+    }
+  }
+
+  async handleNotificationTap(payload) {
+    const note = this.ast.lifecycle?.notification;
+    if (note?.actions?.length) {
+      await this.executeActionsAsync(note.actions, { [note.param || 'note']: payload });
+    }
   }
 
   go(screenName) {
@@ -229,6 +277,8 @@ export class SparkRuntime {
           run(def.body, nextScope, callDepth + 1);
         } else if (act.type === 'fetch') {
           throw new Error('fetch requires async execution (use executeActionsAsync / clickButtonAsync).');
+        } else if (NATIVE_ACTION_TYPES.has(act.type)) {
+          throw new Error(`Native action "${act.type}" requires async execution (use executeActionsAsync / clickButtonAsync).`);
         }
       }
     };
@@ -299,7 +349,7 @@ export class SparkRuntime {
           try {
             await run(act.tryBody, localScope, callDepth);
           } catch (err) {
-            await run(act.catchBody, { ...localScope, [act.catchVar || 'error']: { message: err.message, status: err.status || 0, code: err.code || 'ERROR' } }, callDepth);
+            await run(act.catchBody, { ...localScope, [act.catchVar || 'error']: { message: err.message, status: err.status || 0, code: err.code || 'ERROR', capability: err.capability || null } }, callDepth);
           }
         } else if (act.type === 'callAction') {
           const def = this.actions[act.name];
@@ -316,6 +366,77 @@ export class SparkRuntime {
           const data = await this.performFetch(act, this.state, localScope);
           if (Object.hasOwn(localScope, act.target) && !Object.hasOwn(this.state, act.target)) localScope[act.target] = data;
           else { this.state[act.target] = data; this.persistState(); }
+        } else if (NATIVE_ACTION_TYPES.has(act.type)) {
+          const assign = (target, val) => {
+            if (Object.hasOwn(localScope, target) && !Object.hasOwn(this.state, target)) localScope[target] = val;
+            else { this.state[target] = val; this.persistState(); }
+          };
+          const evalStr = (expr) => {
+            const v = evalSparkExpr(expr, this.state, localScope, this.functions);
+            return typeof v === 'string' ? interpolateSpark(v, this.state, localScope, this.functions) : String(v ?? '');
+          };
+          const cap = this.capabilities;
+          switch (act.type) {
+            case 'capturePhoto': assign(act.target, await cap.capturePhoto({ camera: act.camera })); break;
+            case 'pickPhoto': assign(act.target, await cap.pickPhoto()); break;
+            case 'captureVideo': assign(act.target, await cap.captureVideo({ camera: act.camera })); break;
+            case 'getLocation': assign(act.target, await cap.getLocation()); break;
+            case 'watchLocation': {
+              if (typeof this.locationUnsub === 'function') { try { this.locationUnsub(); } catch {} }
+              this.locationUnsub = await cap.watchLocation((pos) => assign(act.target, pos));
+              break;
+            }
+            case 'stopLocation':
+              if (typeof this.locationUnsub === 'function') { try { this.locationUnsub(); } catch {} }
+              this.locationUnsub = null;
+              break;
+            case 'notifyLocal':
+              await cap.notify({ title: evalStr(act.titleExpr), message: evalStr(act.messageExpr) });
+              break;
+            case 'scheduleNotification':
+              await cap.scheduleNotification({
+                title: evalStr(act.titleExpr),
+                at: evalSparkExpr(act.atExpr, this.state, localScope, this.functions),
+                repeat: act.repeat
+              });
+              break;
+            case 'cancelNotifications': await cap.cancelNotifications(); break;
+            case 'vibrate': await cap.vibrate(act.style); break;
+            case 'authenticate': assign(act.target, await cap.authenticate({ reason: evalStr(act.reasonExpr) })); break;
+            case 'secureSave':
+              await cap.secureSave(evalStr(act.keyExpr), evalSparkExpr(act.valueExpr, this.state, localScope, this.functions));
+              break;
+            case 'secureRead': assign(act.target, await cap.secureRead(evalStr(act.keyExpr))); break;
+            case 'secureDelete': await cap.secureDelete(evalStr(act.keyExpr)); break;
+            case 'recordAudio': assign(act.target, await cap.recordAudio()); break;
+            case 'stopRecording': await cap.stopRecording(); break;
+            case 'playAudio': await cap.playAudio(evalStr(act.expr)); break;
+            case 'pauseAudio': await cap.pauseAudio(); break;
+            case 'resumeAudio': await cap.resumeAudio(); break;
+            case 'stopAudio': await cap.stopAudio(); break;
+            case 'writeFile':
+              await cap.writeFile(evalStr(act.pathExpr), evalSparkExpr(act.contentExpr, this.state, localScope, this.functions));
+              break;
+            case 'readFile': assign(act.target, await cap.readFile(evalStr(act.pathExpr))); break;
+            case 'deleteFile': await cap.deleteFile(evalStr(act.pathExpr)); break;
+            case 'listFiles': assign(act.target, await cap.listFiles()); break;
+            case 'getDevice': assign(act.target, await cap.getDeviceInfo()); break;
+            case 'watchMotion': {
+              if (typeof this.motionUnsub === 'function') { try { this.motionUnsub(); } catch {} }
+              this.motionUnsub = await cap.watchMotion((reading) => assign(act.target, reading), { rateMs: act.rateMs });
+              break;
+            }
+            case 'stopMotion':
+              if (typeof this.motionUnsub === 'function') { try { this.motionUnsub(); } catch {} }
+              this.motionUnsub = null;
+              break;
+            case 'share': await cap.share(evalStr(act.expr)); break;
+            case 'copyClipboard': await cap.copyClipboard(evalStr(act.expr)); break;
+            case 'readClipboard': assign(act.target, await cap.readClipboard()); break;
+            case 'openUrl': await cap.openUrl(evalStr(act.expr)); break;
+            case 'requestPermission': assign(act.target, await cap.requestPermission(act.permission)); break;
+            case 'checkCapability': assign(act.target, Boolean(cap.hasCapability(act.capability))); break;
+          }
         }
       }
     };

@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Secure Notes",
+  "slug": "secure-notes",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.securenotes", "deploymentTarget": "16.0" } }
+}

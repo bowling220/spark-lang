@@ -1,5 +1,5 @@
-// Standalone Spark v0.3.0 Web / PWA Exporter (supports multi-file AST, components,
-// functions, async fetch, tabs, modal sheets, search, loading, empty states, and lifecycle).
+// Standalone Spark v0.4.0 Web / PWA Exporter (supports multi-file AST, components,
+// functions, async fetch, tabs, modal sheets, search, loading, empty states, lifecycle, and Native Web APIs).
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -53,11 +53,217 @@ export async function exportSparkWeb(source, { ast: preResolvedAst = null, filen
   assertValidSpark(ast, source || '');
 
   const srcDir = path.dirname(fileURLToPath(import.meta.url));
+  const capabilitiesCode = (await readFile(path.resolve(srcDir, '../capabilities.js'), 'utf8')).replace(/^export /gm, '');
   const networkCode = (await readFile(path.resolve(srcDir, '../network.js'), 'utf8')).replace(/^export /gm, '');
   const stdlibCode = (await readFile(path.resolve(srcDir, '../stdlib.js'), 'utf8')).replace(/^export /gm, '');
   const runtimeCode = (await readFile(path.resolve(srcDir, '../runtime.js'), 'utf8'))
     .replace(/^import\s[^;]+;\s*$/gm, '')
     .replace(/^export /gm, '');
+
+  const browserAdapterCode = `
+function createBrowserCapabilityAdapter(appName) {
+  const filePrefix = 'spark.files.' + appName + ':';
+  const notifTimers = new Set();
+  let activeRecorder = null;
+  let activeAudio = null;
+  const supported = new Set(['files', 'deviceInfo', 'openUrl', 'deepLinks']);
+  if (typeof navigator !== 'undefined') {
+    if ('geolocation' in navigator) supported.add('location');
+    if (typeof Notification !== 'undefined') supported.add('notifications');
+    if (typeof navigator.vibrate === 'function') supported.add('haptics');
+    if (typeof navigator.share === 'function') supported.add('share');
+    if (navigator.clipboard) supported.add('clipboard');
+    if (navigator.mediaDevices) { supported.add('camera'); supported.add('audio'); }
+  }
+  if (typeof document !== 'undefined') supported.add('photoLibrary');
+  if (typeof DeviceMotionEvent !== 'undefined') supported.add('sensors');
+  // Biometrics and hardware-backed secure storage are intentionally NOT supported in plain browsers.
+
+  const pickMedia = (accept, capture) => new Promise((resolve, reject) => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = accept;
+    if (capture) inp.setAttribute('capture', capture === 'front' ? 'user' : 'environment');
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return reject(capabilityError('camera', 'CANCELLED', 'Media selection was cancelled.'));
+      const reader = new FileReader();
+      reader.onload = () => resolve({ uri: String(reader.result || ''), name: f.name, size: f.size, mimeType: f.type });
+      reader.onerror = () => reject(capabilityError('camera', 'READ_FAILED', 'Could not read selected media.'));
+      reader.readAsDataURL(f);
+    };
+    inp.click();
+  });
+
+  return {
+    name: 'web',
+    supported,
+    hasCapability(cap) { return supported.has(cap); },
+    async permissionStatus(perm) {
+      if (perm === 'notifications' && typeof Notification !== 'undefined') {
+        return Notification.permission === 'granted' ? 'granted' : Notification.permission === 'denied' ? 'denied' : 'not_determined';
+      }
+      if (perm === 'biometrics') return 'unsupported';
+      return supported.has(perm === 'microphone' ? 'audio' : perm === 'photos' ? 'photoLibrary' : perm === 'motion' ? 'sensors' : perm) ? 'not_determined' : 'unsupported';
+    },
+    async requestPermission(perm) {
+      if (perm === 'notifications' && typeof Notification !== 'undefined') {
+        const res = await Notification.requestPermission();
+        return res === 'granted' ? 'granted' : 'denied';
+      }
+      if (perm === 'biometrics') return 'unsupported';
+      return this.permissionStatus(perm);
+    },
+    capturePhoto({ camera = 'rear' } = {}) { return pickMedia('image/*', camera); },
+    pickPhoto() { return pickMedia('image/*', null); },
+    captureVideo({ camera = 'rear' } = {}) { return pickMedia('video/*', camera); },
+    getLocation() {
+      if (!navigator.geolocation) throw capabilityError('location', 'UNSUPPORTED', 'Geolocation is not supported in this browser.');
+      return new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, altitude: p.coords.altitude || 0, accuracy: p.coords.accuracy || 0, timestamp: p.timestamp }),
+          e => reject(capabilityError('location', e.code === 1 ? 'PERMISSION_DENIED' : 'LOCATION_ERROR', e.message || 'Location unavailable.')),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+    },
+    watchLocation(cb) {
+      if (!navigator.geolocation) throw capabilityError('location', 'UNSUPPORTED', 'Geolocation is not supported in this browser.');
+      const id = navigator.geolocation.watchPosition(
+        p => { cb({ latitude: p.coords.latitude, longitude: p.coords.longitude, altitude: p.coords.altitude || 0, accuracy: p.coords.accuracy || 0, timestamp: p.timestamp }); render(); },
+        () => {},
+        { enableHighAccuracy: true }
+      );
+      return () => navigator.geolocation.clearWatch(id);
+    },
+    async notify({ title, message }) {
+      if (typeof Notification === 'undefined') throw capabilityError('notifications', 'UNSUPPORTED', 'Notifications are not supported in this browser.');
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      if (Notification.permission !== 'granted') throw capabilityError('notifications', 'PERMISSION_DENIED', 'Notification permission was denied.');
+      new Notification(title, { body: message });
+    },
+    async scheduleNotification({ title, at }) {
+      if (typeof Notification === 'undefined') throw capabilityError('notifications', 'UNSUPPORTED', 'Notifications are not supported in this browser.');
+      const delay = Math.max(0, (typeof at === 'number' ? at : Date.parse(String(at)) || Date.now()) - Date.now());
+      const id = setTimeout(() => { notifTimers.delete(id); try { new Notification(title); } catch {} }, Math.min(delay, 2147483647));
+      notifTimers.add(id);
+    },
+    async cancelNotifications() {
+      for (const id of notifTimers) clearTimeout(id);
+      notifTimers.clear();
+    },
+    async vibrate(style) {
+      if (typeof navigator.vibrate !== 'function') throw capabilityError('haptics', 'UNSUPPORTED', 'Haptic vibration is not supported on this browser.');
+      const map = { light: [15], medium: [30], heavy: [55], success: [15, 40, 25], warning: [30, 40, 30], error: [50, 30, 50, 30, 50], selection: [10] };
+      navigator.vibrate(map[style] || [20]);
+    },
+    authenticate() { throw capabilityError('biometrics', 'UNSUPPORTED', 'Biometric authentication requires a native iOS/mobile runtime.'); },
+    secureSave() { throw capabilityError('secureStorage', 'UNSUPPORTED', 'Hardware-backed Keychain storage is not available in plain browsers.'); },
+    secureRead() { throw capabilityError('secureStorage', 'UNSUPPORTED', 'Hardware-backed Keychain storage is not available in plain browsers.'); },
+    secureDelete() { throw capabilityError('secureStorage', 'UNSUPPORTED', 'Hardware-backed Keychain storage is not available in plain browsers.'); },
+    async recordAudio() {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw capabilityError('audio', 'UNSUPPORTED', 'Audio recording is not supported in this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      activeRecorder = new MediaRecorder(stream);
+      return new Promise((resolve, reject) => {
+        activeRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        activeRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: 'audio/webm' });
+          resolve({ uri: URL.createObjectURL(blob), size: blob.size, mimeType: blob.type });
+        };
+        activeRecorder.onerror = () => reject(capabilityError('audio', 'RECORD_ERROR', 'Audio recording failed.'));
+        activeRecorder.start();
+      });
+    },
+    async stopRecording() { if (activeRecorder && activeRecorder.state !== 'inactive') activeRecorder.stop(); },
+    async playAudio(src) {
+      if (activeAudio) activeAudio.pause();
+      activeAudio = new Audio(src);
+      await activeAudio.play();
+    },
+    async pauseAudio() { activeAudio?.pause(); },
+    async resumeAudio() { await activeAudio?.play(); },
+    async stopAudio() { if (activeAudio) { activeAudio.pause(); activeAudio.currentTime = 0; } },
+    async writeFile(relPath, content) {
+      const safe = validateSandboxPath(relPath);
+      const text = typeof content === 'string' ? content : JSON.stringify(content);
+      if (text.length > 5 * 1024 * 1024) throw capabilityError('files', 'FILE_TOO_LARGE', 'Files are limited to 5 MB.');
+      localStorage.setItem(filePrefix + safe, text);
+      return { path: safe, bytes: text.length };
+    },
+    async readFile(relPath) {
+      const safe = validateSandboxPath(relPath);
+      const val = localStorage.getItem(filePrefix + safe);
+      if (val === null) throw capabilityError('files', 'NOT_FOUND', 'File "' + safe + '" was not found.');
+      return val;
+    },
+    async deleteFile(relPath) {
+      const safe = validateSandboxPath(relPath);
+      localStorage.removeItem(filePrefix + safe);
+      return { deleted: true, path: safe };
+    },
+    async listFiles() {
+      const names = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(filePrefix)) names.push(k.slice(filePrefix.length));
+      }
+      return names.sort();
+    },
+    async getDeviceInfo() {
+      let batteryLevel = -1, charging = false;
+      try {
+        if (navigator.getBattery) {
+          const b = await navigator.getBattery();
+          batteryLevel = Math.round(b.level * 100);
+          charging = Boolean(b.charging);
+        }
+      } catch {}
+      return {
+        platform: 'web',
+        osVersion: navigator.userAgent || 'browser',
+        screenWidth: window.innerWidth || 0,
+        screenHeight: window.innerHeight || 0,
+        batteryLevel,
+        charging,
+        online: Boolean(navigator.onLine),
+        orientation: (window.innerWidth > window.innerHeight) ? 'landscape' : 'portrait'
+      };
+    },
+    watchMotion(cb) {
+      if (typeof DeviceMotionEvent === 'undefined') throw capabilityError('sensors', 'UNSUPPORTED', 'Motion sensors are not supported on this browser.');
+      const handler = e => {
+        const acc = e.accelerationIncludingGravity || { x: 0, y: 0, z: 0 };
+        cb({ x: Number(acc.x || 0), y: Number(acc.y || 0), z: Number(acc.z || 0) });
+        render();
+      };
+      window.addEventListener('devicemotion', handler);
+      return () => window.removeEventListener('devicemotion', handler);
+    },
+    async share(text) {
+      if (typeof navigator.share !== 'function') throw capabilityError('share', 'UNSUPPORTED', 'Web Share API is not supported on this browser.');
+      await navigator.share({ text: String(text) });
+    },
+    async copyClipboard(text) {
+      if (!navigator.clipboard?.writeText) throw capabilityError('clipboard', 'UNSUPPORTED', 'Clipboard write is not supported in this context.');
+      await navigator.clipboard.writeText(String(text));
+    },
+    async readClipboard() {
+      if (!navigator.clipboard?.readText) throw capabilityError('clipboard', 'UNSUPPORTED', 'Clipboard read is not supported in this context.');
+      return navigator.clipboard.readText();
+    },
+    async openUrl(url) {
+      const u = new URL(String(url));
+      if (!['http:', 'https:'].includes(u.protocol)) throw capabilityError('openUrl', 'INVALID_URL', 'Only http/https URLs can be opened.');
+      window.open(u.toString(), '_blank', 'noopener,noreferrer');
+    }
+  };
+}
+`;
 
   const mountScript = `
 const AST = ${jsValue(ast)};
@@ -70,6 +276,7 @@ function showToast(msg){ toastEl.textContent = msg; toastEl.hidden = false; clea
 const rt = new SparkRuntime(AST, {
   storage,
   networkPermissions: NET_PERMS,
+  capabilities: createBrowserCapabilityAdapter(AST.name),
   onConfirm: msg => window.confirm(msg),
   onAlert: ({ title, message }) => window.alert(title + '\\n\\n' + message)
 });
@@ -222,6 +429,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') rt.foreground().then(render).catch(() => {});
   else rt.background().catch(() => {});
 });
+window.addEventListener('hashchange', () => {
+  rt.handleDeepLink(location.href).then(() => { saveStore(); render(); }).catch(() => {});
+});
 applyTheme();
 render();
 rt.launch().then(() => { saveStore(); render(); }).catch(e => showToast(e.message));
@@ -229,7 +439,7 @@ ${liveReloadVersion !== null ? `let lv=${Number(liveReloadVersion)};setInterval(
 `;
 
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="${htmlEscape(ast.theme.background)}"><title>${htmlEscape(ast.name)}</title><link rel="manifest" href="./manifest.webmanifest"><style>${SPARK_CSS}</style></head><body><main id="app"></main><nav id="tabs" class="sp-tabs" hidden></nav><div id="toast" class="sp-toast" role="status" hidden></div><script type="module">\n${networkCode}\n${stdlibCode}\n${runtimeCode}\n${mountScript}\n</script></body></html>`;
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="${htmlEscape(ast.theme.background)}"><title>${htmlEscape(ast.name)}</title><link rel="manifest" href="./manifest.webmanifest"><style>${SPARK_CSS}</style></head><body><main id="app"></main><nav id="tabs" class="sp-tabs" hidden></nav><div id="toast" class="sp-toast" role="status" hidden></div><script type="module">\n${capabilitiesCode}\n${networkCode}\n${stdlibCode}\n${runtimeCode}\n${browserAdapterCode}\n${mountScript}\n</script></body></html>`;
 
   const manifest = JSON.stringify({
     name: ast.name,

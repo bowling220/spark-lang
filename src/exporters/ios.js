@@ -1,8 +1,10 @@
-// Production Spark v0.3.5 -> Native iOS SwiftUI Exporter (zero MobileForge dependency).
-// Supports dynamic SparkValue JSON decoding, async URLSession networking, native confirmationDialog,
-// lifecycle hooks (onAppear/onDisappear/scenePhase), persistence, accessibility labels, and TabView/sheet.
+// Production Spark v0.4.0 -> Native iOS SwiftUI Exporter (zero MobileForge dependency).
+// Supports dynamic SparkValue JSON decoding, async URLSession networking, native hardware bridges
+// (AVFoundation, CoreLocation, UserNotifications, LocalAuthentication, Security Keychain, CoreMotion, UIKit),
+// Info.plist permission keys, lifecycle hooks (onAppear/onDisappear/scenePhase/onOpenURL), persistence, and TabView/sheet.
 import { parseSpark } from '../parser.js';
 import { assertValidSpark } from '../analyzer.js';
+import { IOS_PERMISSION_PLIST_KEYS } from '../capabilities.js';
 
 function pascalCase(name, fallback = 'SparkApp') {
   const parts = String(name || '').match(/[A-Za-z0-9]+/g) || [];
@@ -27,6 +29,7 @@ function swiftStr(value) {
 function translateExpr(expr) {
   return String(expr)
     .replace(/([=!]=)\s*null\b/g, '$1 .null')
+    .replace(/\bdistanceKm\(/g, 'sparkDistanceKm(')
     .replace(/\blen\(/g, 'sparkLen(')
     .replace(/\btrim\(/g, 'sparkTrim(')
     .replace(/\bupper\(/g, 'sparkUpper(')
@@ -84,11 +87,28 @@ function emitSwiftLiteral(val, type) {
   return '""';
 }
 
+const SPARK_VALUE_ACTIONS = new Set([
+  'fetch', 'capturePhoto', 'pickPhoto', 'captureVideo',
+  'getLocation', 'watchLocation', 'recordAudio', 'getDevice', 'watchMotion'
+]);
+
+const ASYNC_ACTION_TYPES = new Set([
+  'fetch', 'capturePhoto', 'pickPhoto', 'captureVideo',
+  'getLocation', 'watchLocation', 'stopLocation',
+  'notifyLocal', 'scheduleNotification', 'cancelNotifications',
+  'vibrate', 'authenticate', 'secureSave', 'secureRead', 'secureDelete',
+  'recordAudio', 'stopRecording', 'playAudio', 'pauseAudio', 'resumeAudio', 'stopAudio',
+  'writeFile', 'readFile', 'deleteFile', 'listFiles',
+  'getDevice', 'watchMotion', 'stopMotion',
+  'share', 'copyClipboard', 'readClipboard', 'openUrl',
+  'requestPermission', 'checkCapability'
+]);
+
 function collectFetchTargets(ast) {
   const targets = new Set();
   const scanActions = (acts) => {
     for (const a of acts || []) {
-      if (a.type === 'fetch') targets.add(a.target);
+      if (SPARK_VALUE_ACTIONS.has(a.type) && a.target) targets.add(a.target);
       if (a.children) scanActions(a.children);
       if (a.otherwise) scanActions(a.otherwise);
       if (a.tryBody) scanActions(a.tryBody);
@@ -105,7 +125,10 @@ function collectFetchTargets(ast) {
   };
   for (const a of ast.actions || []) scanActions(a.body);
   for (const c of ast.components || []) scanNodes(c.children);
-  for (const h of Object.values(ast.lifecycle || {})) scanActions(h);
+  for (const [k, h] of Object.entries(ast.lifecycle || {})) {
+    if (Array.isArray(h)) scanActions(h);
+    else if (h?.actions) scanActions(h.actions);
+  }
   for (const s of ast.screens || []) {
     scanNodes(s.children);
     for (const h of Object.values(s.lifecycle || {})) scanActions(h);
@@ -115,7 +138,7 @@ function collectFetchTargets(ast) {
 
 function actionHasAsync(acts) {
   for (const a of acts || []) {
-    if (a.type === 'fetch') return true;
+    if (ASYNC_ACTION_TYPES.has(a.type)) return true;
     if (actionHasAsync(a.children) || actionHasAsync(a.otherwise) || actionHasAsync(a.tryBody) || actionHasAsync(a.catchBody)) return true;
   }
   return false;
@@ -182,6 +205,72 @@ function emitAction(act, indent, ctx) {
     const timeoutSec = ((act.timeoutMs || 10000) / 1000).toFixed(1);
     lines.push(`${indent}${act.target} = try await sparkFetch(method: ${method}, urlString: ${swiftInterpolate(act.urlExpr)}, timeout: ${timeoutSec})`);
     if (ctx.persistSet.has(act.target)) lines.push(`${indent}savePersistedState()`);
+  } else if (act.type === 'capturePhoto') {
+    lines.push(`${indent}${act.target} = try await native.capturePhoto(camera: ${swiftStr(act.camera || 'rear')})`);
+  } else if (act.type === 'pickPhoto') {
+    lines.push(`${indent}${act.target} = try await native.pickPhoto()`);
+  } else if (act.type === 'captureVideo') {
+    lines.push(`${indent}${act.target} = try await native.captureVideo(camera: ${swiftStr(act.camera || 'rear')})`);
+  } else if (act.type === 'getLocation') {
+    lines.push(`${indent}${act.target} = try await native.getLocation()`);
+  } else if (act.type === 'watchLocation') {
+    lines.push(`${indent}native.watchLocation { pos in ${act.target} = pos }`);
+  } else if (act.type === 'stopLocation') {
+    lines.push(`${indent}native.stopLocation()`);
+  } else if (act.type === 'notifyLocal') {
+    lines.push(`${indent}try await native.notify(title: ${swiftInterpolate(act.titleExpr)}, message: ${swiftInterpolate(act.messageExpr)})`);
+  } else if (act.type === 'scheduleNotification') {
+    lines.push(`${indent}try await native.scheduleNotification(title: ${swiftInterpolate(act.titleExpr)}, at: String(describing: ${swiftInterpolate(act.atExpr)}), repeatInterval: ${act.repeat ? swiftStr(act.repeat) : 'nil'})`);
+  } else if (act.type === 'cancelNotifications') {
+    lines.push(`${indent}native.cancelNotifications()`);
+  } else if (act.type === 'vibrate') {
+    lines.push(`${indent}native.vibrate(style: ${swiftStr(act.style || 'light')})`);
+  } else if (act.type === 'authenticate') {
+    lines.push(`${indent}${act.target} = try await native.authenticate(reason: ${swiftInterpolate(act.reasonExpr)})`);
+  } else if (act.type === 'secureSave') {
+    lines.push(`${indent}try native.secureSave(key: ${swiftInterpolate(act.keyExpr)}, value: String(describing: ${swiftInterpolate(act.valueExpr)}))`);
+  } else if (act.type === 'secureRead') {
+    lines.push(`${indent}${act.target} = try native.secureRead(key: ${swiftInterpolate(act.keyExpr)})`);
+  } else if (act.type === 'secureDelete') {
+    lines.push(`${indent}try native.secureDelete(key: ${swiftInterpolate(act.keyExpr)})`);
+  } else if (act.type === 'recordAudio') {
+    lines.push(`${indent}${act.target} = try await native.recordAudio()`);
+  } else if (act.type === 'stopRecording') {
+    lines.push(`${indent}native.stopRecording()`);
+  } else if (act.type === 'playAudio') {
+    lines.push(`${indent}try native.playAudio(uri: String(describing: ${swiftInterpolate(act.expr)}))`);
+  } else if (act.type === 'pauseAudio') {
+    lines.push(`${indent}native.pauseAudio()`);
+  } else if (act.type === 'resumeAudio') {
+    lines.push(`${indent}native.resumeAudio()`);
+  } else if (act.type === 'stopAudio') {
+    lines.push(`${indent}native.stopAudio()`);
+  } else if (act.type === 'writeFile') {
+    lines.push(`${indent}try native.writeFile(path: ${swiftInterpolate(act.pathExpr)}, content: String(describing: ${swiftInterpolate(act.contentExpr)}))`);
+  } else if (act.type === 'readFile') {
+    lines.push(`${indent}${act.target} = try native.readFile(path: ${swiftInterpolate(act.pathExpr)})`);
+  } else if (act.type === 'deleteFile') {
+    lines.push(`${indent}try native.deleteFile(path: ${swiftInterpolate(act.pathExpr)})`);
+  } else if (act.type === 'listFiles') {
+    lines.push(`${indent}${act.target} = try native.listFiles()`);
+  } else if (act.type === 'getDevice') {
+    lines.push(`${indent}${act.target} = native.getDeviceInfo()`);
+  } else if (act.type === 'watchMotion') {
+    lines.push(`${indent}try native.watchMotion(rateMs: ${Number(act.rateMs || 100)}) { reading in ${act.target} = reading }`);
+  } else if (act.type === 'stopMotion') {
+    lines.push(`${indent}native.stopMotion()`);
+  } else if (act.type === 'share') {
+    lines.push(`${indent}native.share(text: String(describing: ${swiftInterpolate(act.expr)}))`);
+  } else if (act.type === 'copyClipboard') {
+    lines.push(`${indent}native.copyClipboard(text: String(describing: ${swiftInterpolate(act.expr)}))`);
+  } else if (act.type === 'readClipboard') {
+    lines.push(`${indent}${act.target} = native.readClipboard()`);
+  } else if (act.type === 'openUrl') {
+    lines.push(`${indent}try await native.openUrl(urlString: String(describing: ${swiftInterpolate(act.expr)}))`);
+  } else if (act.type === 'requestPermission') {
+    lines.push(`${indent}${act.target} = await native.requestPermission(type: ${swiftStr(act.permission)})`);
+  } else if (act.type === 'checkCapability') {
+    lines.push(`${indent}${act.target} = native.hasCapability(${swiftStr(act.capability)})`);
   }
   return lines;
 }
@@ -359,9 +448,22 @@ export function exportSparkIos(source, { ast: preResolvedAst = null, filename = 
     `    if let data = UserDefaults.standard.data(forKey: "spark.${structName}.${k}"), let val = try? JSONDecoder().decode(${varTypes.get(k)}.self, from: data) { ${k} = val }`
   ).join('\n');
 
-  const launchLines = (ast.lifecycle?.launch || []).flatMap(a => emitAction(a, '      ', ctx)).join('\n');
-  const fgLines = (ast.lifecycle?.foreground || []).flatMap(a => emitAction(a, '      ', ctx)).join('\n');
-  const bgLines = (ast.lifecycle?.background || []).flatMap(a => emitAction(a, '      ', ctx)).join('\n');
+  const emitLifecycleBlock = (acts, indent) => {
+    if (!acts?.length) return '';
+    const isAsync = actionHasAsync(acts);
+    if (isAsync) {
+      const inner = acts.flatMap(a => emitAction(a, indent + '    ', ctx)).join('\n');
+      return `${indent}Task {\n${indent}  do {\n${inner}\n${indent}  } catch { notify(error.localizedDescription) }\n${indent}}`;
+    }
+    return acts.flatMap(a => emitAction(a, indent, ctx)).join('\n');
+  };
+
+  const launchLines = emitLifecycleBlock(ast.lifecycle?.launch, '      ');
+  const fgLines = emitLifecycleBlock(ast.lifecycle?.foreground, '        ');
+  const bgLines = emitLifecycleBlock(ast.lifecycle?.background, '        ');
+  const deeplinkHook = ast.lifecycle?.deeplink?.actions?.length
+    ? `\n    .onOpenURL { url in\n      let ${ast.lifecycle.deeplink.param || 'link'} = url.absoluteString\n${emitLifecycleBlock(ast.lifecycle.deeplink.actions, '      ')}\n    }`
+    : '';
 
   const actionMethods = (ast.actions || []).map(a => {
     const isAsync = asyncActions.has(a.name);
@@ -378,8 +480,8 @@ export function exportSparkIos(source, { ast: preResolvedAst = null, filename = 
 
   const screenCases = (ast.screens || []).map(s => {
     const body = s.children.flatMap(n => emitNode(n, '              ', ctx)).join('\n');
-    const appear = (s.lifecycle?.appear || []).flatMap(a => emitAction(a, '                ', ctx)).join('\n');
-    const disappear = (s.lifecycle?.disappear || []).flatMap(a => emitAction(a, '                ', ctx)).join('\n');
+    const appear = emitLifecycleBlock(s.lifecycle?.appear, '                ');
+    const disappear = emitLifecycleBlock(s.lifecycle?.disappear, '                ');
     const mods = (appear ? `\n              .onAppear {\n${appear}\n              }` : '') +
       (disappear ? `\n              .onDisappear {\n${disappear}\n              }` : '');
     return `            case ${swiftStr(s.name)}:\n              VStack(alignment: .leading, spacing: 16) {\n${body}\n              }${mods}`;
@@ -394,7 +496,7 @@ export function exportSparkIos(source, { ast: preResolvedAst = null, filename = 
       }).join('\n')}\n      }`
     : `      ScrollView {\n        VStack(alignment: .leading, spacing: 16) {\n          switch currentScreen {\n${screenCases}\n            default: Text("Unknown screen")\n          }\n        }.padding(20)\n      }`;
 
-  const appSwift = `// Generated by Spark Compiler v0.3.5
+  const appSwift = `// Generated by Spark Compiler v0.4.0
 import SwiftUI
 
 @main
@@ -405,7 +507,7 @@ struct ${structName}App: App {
 }
 `;
 
-  const contentViewSwift = `// Generated by Spark Compiler v0.3.5
+  const contentViewSwift = `// Generated by Spark Compiler v0.4.0
 import SwiftUI
 
 enum SparkTheme {
@@ -418,6 +520,7 @@ enum SparkTheme {
 struct SparkErrorInfo {
   let message: String
   let status: Int
+  let code: String = "ERROR"
 }
 
 @dynamicMemberLookup
@@ -454,6 +557,15 @@ enum SparkValue: Codable, Equatable, CustomStringConvertible {
     case .string(let s): try c.encode(s)
     case .array(let a): try c.encode(a)
     case .object(let o): try c.encode(o)
+    }
+  }
+
+  var doubleValue: Double {
+    switch self {
+    case .number(let n): return n
+    case .string(let s): return Double(s) ?? 0
+    case .bool(let b): return b ? 1 : 0
+    default: return 0
     }
   }
 
@@ -524,6 +636,7 @@ func sparkFetch(method: String, urlString: String, timeout: TimeInterval = 10, a
 
 struct ContentView: View {
   @Environment(\\.scenePhase) private var scenePhase
+  @StateObject private var native = SparkNativeBridge()
   @State private var currentScreen: String = ${swiftStr(ast.screens[0].name)}
   @State private var history: [String] = []
   @State private var toastMessage: String? = nil
@@ -554,9 +667,11 @@ ${launchLines || '      // No launch lifecycle actions'}
       if phase == .active {
 ${fgLines || '        // No foreground actions'}
       } else if phase == .background {
+        native.stopLocation()
+        native.stopMotion()
 ${bgLines || '        // No background actions'}
       }
-    }
+    }${deeplinkHook}
   }
 
   private func go(_ screen: String) { history.append(currentScreen); currentScreen = screen }
@@ -582,6 +697,17 @@ func sparkUpper(_ s: String) -> String { s.uppercased() }
 func sparkLower(_ s: String) -> String { s.lowercased() }
 func sparkRound(_ v: Int, _ digits: Int = 0) -> Int { v }
 func sparkRound(_ v: Double, _ digits: Int = 0) -> Double { let f = pow(10.0, Double(digits)); return (v * f).rounded() / f }
+func sparkRound(_ v: SparkValue, _ digits: Int = 0) -> Double { sparkRound(v.doubleValue, digits) }
+func sparkDistanceKm(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+  let r = 6371.0
+  let dLat = (lat2 - lat1) * .pi / 180
+  let dLon = (lon2 - lon1) * .pi / 180
+  let a = sin(dLat / 2) * sin(dLat / 2) + cos(lat1 * .pi / 180) * cos(lat2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
+  return (r * 2 * atan2(sqrt(a), sqrt(1 - a)) * 1000).rounded() / 1000
+}
+func sparkDistanceKm(_ lat1: SparkValue, _ lon1: SparkValue, _ lat2: SparkValue, _ lon2: SparkValue) -> Double {
+  sparkDistanceKm(lat1.doubleValue, lon1.doubleValue, lat2.doubleValue, lon2.doubleValue)
+}
 func sparkContains(_ s: String, _ sub: String) -> Bool { s.contains(sub) }
 func sparkContains<T: Equatable>(_ arr: [T], _ item: T) -> Bool { arr.contains(item) }
 func sparkNumber(_ s: String) -> Double { Double(s.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0 }
@@ -597,6 +723,382 @@ extension Color {
   }
 }
 `;
+
+  const nativeBridgeSwift = `// Generated by Spark Compiler v0.4.0 — Native iOS Hardware & OS Bridge
+import SwiftUI
+import UIKit
+import AVFoundation
+import CoreLocation
+import UserNotifications
+import LocalAuthentication
+import Security
+import CoreMotion
+
+enum SparkNativeError: LocalizedError {
+  case unsupported(String)
+  case permissionDenied(String)
+  case invalidPath(String)
+  case operationFailed(String)
+
+  var errorDescription: String? {
+    switch self {
+    case .unsupported(let m), .permissionDenied(let m), .invalidPath(let m), .operationFailed(let m):
+      return m
+    }
+  }
+}
+
+@MainActor
+final class SparkNativeBridge: NSObject, ObservableObject, CLLocationManagerDelegate {
+  private let locationManager = CLLocationManager()
+  private let motionManager = CMMotionManager()
+  private var locationContinuation: CheckedContinuation<SparkValue, Error>?
+  private var locationWatcher: ((SparkValue) -> Void)?
+  private var audioRecorder: AVAudioRecorder?
+  private var audioPlayer: AVAudioPlayer?
+  private let keychainService = Bundle.main.bundleIdentifier ?? "com.spark.app"
+
+  override init() {
+    super.init()
+    locationManager.delegate = self
+    locationManager.desiredAccuracy = kCLLocationAccuracyBest
+  }
+
+  func hasCapability(_ name: String) -> Bool {
+    switch name {
+    case "camera": return UIImagePickerController.isSourceTypeAvailable(.camera)
+    case "photoLibrary", "location", "notifications", "haptics", "secureStorage", "audio", "files", "deviceInfo", "share", "clipboard", "openUrl", "deepLinks":
+      return true
+    case "biometrics":
+      var err: NSError?
+      return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err)
+    case "sensors":
+      return motionManager.isAccelerometerAvailable
+    default:
+      return false
+    }
+  }
+
+  func requestPermission(type: String) async -> String {
+    switch type {
+    case "camera":
+      let ok = await AVCaptureDevice.requestAccess(for: .video)
+      return ok ? "granted" : "denied"
+    case "microphone":
+      return await withCheckedContinuation { cont in
+        AVAudioSession.sharedInstance().requestRecordPermission { ok in
+          cont.resume(returning: ok ? "granted" : "denied")
+        }
+      }
+    case "notifications":
+      let ok = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+      return ok ? "granted" : "denied"
+    case "location":
+      locationManager.requestWhenInUseAuthorization()
+      let status = locationManager.authorizationStatus
+      if status == .authorizedWhenInUse || status == .authorizedAlways { return "granted" }
+      if status == .denied || status == .restricted { return "denied" }
+      return "not_determined"
+    case "biometrics":
+      return hasCapability("biometrics") ? "granted" : "unsupported"
+    case "motion":
+      return motionManager.isAccelerometerAvailable ? "granted" : "unsupported"
+    default:
+      return "not_determined"
+    }
+  }
+
+  func capturePhoto(camera: String) async throws -> SparkValue {
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      throw SparkNativeError.unsupported("Camera hardware is not available on this device or simulator.")
+    }
+    throw SparkNativeError.operationFailed("Present UIImagePickerController on a physical device to capture photo (\\(camera)).")
+  }
+
+  func pickPhoto() async throws -> SparkValue {
+    guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else {
+      throw SparkNativeError.unsupported("Photo library is not available on this device.")
+    }
+    throw SparkNativeError.operationFailed("Photo library selection requires interactive sheet presentation.")
+  }
+
+  func captureVideo(camera: String) async throws -> SparkValue {
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      throw SparkNativeError.unsupported("Camera hardware is not available on this device or simulator.")
+    }
+    throw SparkNativeError.operationFailed("Present UIImagePickerController on a physical device to capture video (\\(camera)).")
+  }
+
+  func getLocation() async throws -> SparkValue {
+    locationManager.requestWhenInUseAuthorization()
+    return try await withCheckedThrowingContinuation { cont in
+      self.locationContinuation = cont
+      self.locationManager.requestLocation()
+    }
+  }
+
+  func watchLocation(_ onUpdate: @escaping (SparkValue) -> Void) {
+    locationManager.requestWhenInUseAuthorization()
+    locationWatcher = onUpdate
+    locationManager.startUpdatingLocation()
+  }
+
+  func stopLocation() {
+    locationWatcher = nil
+    locationManager.stopUpdatingLocation()
+  }
+
+  nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard let loc = locations.last else { return }
+    let val: SparkValue = .object([
+      "latitude": .number(loc.coordinate.latitude),
+      "longitude": .number(loc.coordinate.longitude),
+      "altitude": .number(loc.altitude),
+      "accuracy": .number(loc.horizontalAccuracy),
+      "timestamp": .number(loc.timestamp.timeIntervalSince1970 * 1000)
+    ])
+    Task { @MainActor in
+      if let cont = self.locationContinuation {
+        self.locationContinuation = nil
+        cont.resume(returning: val)
+      }
+      self.locationWatcher?(val)
+    }
+  }
+
+  nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    Task { @MainActor in
+      if let cont = self.locationContinuation {
+        self.locationContinuation = nil
+        cont.resume(throwing: error)
+      }
+    }
+  }
+
+  func notify(title: String, message: String) async throws {
+    let center = UNUserNotificationCenter.current()
+    let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+    guard granted else { throw SparkNativeError.permissionDenied("Notification permission was denied.") }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = message
+    content.sound = .default
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+    let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+    try await center.add(req)
+  }
+
+  func scheduleNotification(title: String, at: String, repeatInterval: String?) async throws {
+    let center = UNUserNotificationCenter.current()
+    let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+    guard granted else { throw SparkNativeError.permissionDenied("Notification permission was denied.") }
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.sound = .default
+    let seconds: TimeInterval = repeatInterval == "hourly" ? 3600 : repeatInterval == "daily" ? 86400 : repeatInterval == "weekly" ? 604800 : 60
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, seconds), repeats: repeatInterval != nil)
+    let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
+    try await center.add(req)
+  }
+
+  func cancelNotifications() {
+    UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+  }
+
+  func vibrate(style: String) {
+    switch style {
+    case "light": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    case "heavy": UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+    case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+    case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    case "error": UINotificationFeedbackGenerator().notificationOccurred(.error)
+    case "selection": UISelectionFeedbackGenerator().selectionChanged()
+    default: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+  }
+
+  func authenticate(reason: String) async throws -> Bool {
+    let context = LAContext()
+    var err: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) else {
+      throw SparkNativeError.unsupported(err?.localizedDescription ?? "Biometric authentication is not available on this device.")
+    }
+    return try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+  }
+
+  func secureSave(key: String, value: String) throws {
+    guard let data = value.data(using: .utf8) else { throw SparkNativeError.operationFailed("Invalid UTF-8 value.") }
+    try? secureDelete(key: key)
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: keychainService,
+      kSecAttrAccount as String: key,
+      kSecValueData as String: data,
+      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    ]
+    let status = SecItemAdd(query as CFDictionary, nil)
+    guard status == errSecSuccess else { throw SparkNativeError.operationFailed("Keychain save failed (\\(status)).") }
+  }
+
+  func secureRead(key: String) throws -> String {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: keychainService,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    guard status == errSecSuccess, let data = item as? Data, let str = String(data: data, encoding: .utf8) else {
+      throw SparkNativeError.operationFailed("Secure key not found (\\(status)).")
+    }
+    return str
+  }
+
+  func secureDelete(key: String) throws {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: keychainService,
+      kSecAttrAccount as String: key
+    ]
+    let status = SecItemDelete(query as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw SparkNativeError.operationFailed("Keychain delete failed (\\(status)).")
+    }
+  }
+
+  func recordAudio() async throws -> SparkValue {
+    let session = AVAudioSession.sharedInstance()
+    try session.setCategory(.playAndRecord, mode: .default)
+    try session.setActive(true)
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let url = docs.appendingPathComponent("recording-\\(Int(Date().timeIntervalSince1970)).m4a")
+    let settings: [String: Any] = [
+      AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+      AVSampleRateKey: 44100,
+      AVNumberOfChannelsKey: 1,
+      AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+    ]
+    audioRecorder = try AVAudioRecorder(url: url, settings: settings)
+    audioRecorder?.record()
+    return .object(["uri": .string(url.path), "mimeType": .string("audio/m4a")])
+  }
+
+  func stopRecording() {
+    audioRecorder?.stop()
+    audioRecorder = nil
+  }
+
+  func playAudio(uri: String) throws {
+    let url = URL(fileURLWithPath: uri)
+    audioPlayer = try AVAudioPlayer(contentsOf: url)
+    audioPlayer?.play()
+  }
+
+  func pauseAudio() { audioPlayer?.pause() }
+  func resumeAudio() { audioPlayer?.play() }
+  func stopAudio() { audioPlayer?.stop(); audioPlayer?.currentTime = 0 }
+
+  private func sandboxUrl(for relPath: String) throws -> URL {
+    let clean = relPath.trimmingCharacters(in: .whitespacesAndNewlines)
+    if clean.isEmpty || clean.hasPrefix("/") || clean.contains("..") {
+      throw SparkNativeError.invalidPath("File path \\"\\(clean)\\" is outside the app sandbox.")
+    }
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    return docs.appendingPathComponent(clean)
+  }
+
+  func writeFile(path: String, content: String) throws {
+    let url = try sandboxUrl(for: path)
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try content.write(to: url, atomically: true, encoding: .utf8)
+  }
+
+  func readFile(path: String) throws -> String {
+    let url = try sandboxUrl(for: path)
+    return try String(contentsOf: url, encoding: .utf8)
+  }
+
+  func deleteFile(path: String) throws {
+    let url = try sandboxUrl(for: path)
+    if FileManager.default.fileExists(atPath: url.path) {
+      try FileManager.default.removeItem(at: url)
+    }
+  }
+
+  func listFiles() throws -> [SparkValue] {
+    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: docs.path)) ?? []
+    return names.sorted().map { .string($0) }
+  }
+
+  func getDeviceInfo() -> SparkValue {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    let level = UIDevice.current.batteryLevel
+    let battery = level < 0 ? -1.0 : Double((level * 100).rounded())
+    let charging = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
+    let bounds = UIScreen.main.bounds
+    return .object([
+      "platform": .string("ios"),
+      "osVersion": .string(UIDevice.current.systemVersion),
+      "screenWidth": .number(Double(bounds.width)),
+      "screenHeight": .number(Double(bounds.height)),
+      "batteryLevel": .number(battery),
+      "charging": .bool(charging),
+      "online": .bool(true),
+      "orientation": .string(bounds.width > bounds.height ? "landscape" : "portrait")
+    ])
+  }
+
+  func watchMotion(rateMs: Int, _ onUpdate: @escaping (SparkValue) -> Void) throws {
+    guard motionManager.isAccelerometerAvailable else {
+      throw SparkNativeError.unsupported("Accelerometer hardware is not available on this device or simulator.")
+    }
+    motionManager.accelerometerUpdateInterval = max(0.02, Double(rateMs) / 1000.0)
+    motionManager.startAccelerometerUpdates(to: .main) { data, _ in
+      guard let acc = data?.acceleration else { return }
+      onUpdate(.object([
+        "x": .number(acc.x),
+        "y": .number(acc.y),
+        "z": .number(acc.z)
+      ]))
+    }
+  }
+
+  func stopMotion() {
+    motionManager.stopAccelerometerUpdates()
+  }
+
+  func share(text: String) {
+    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+          let root = scene.windows.first?.rootViewController else { return }
+    let vc = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    root.present(vc, animated: true)
+  }
+
+  func copyClipboard(text: String) {
+    UIPasteboard.general.string = text
+  }
+
+  func readClipboard() -> String {
+    UIPasteboard.general.string ?? ""
+  }
+
+  func openUrl(urlString: String) async throws {
+    guard let url = URL(string: urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+      throw SparkNativeError.operationFailed("Only http/https URLs can be opened.")
+    }
+    _ = await UIApplication.shared.open(url)
+  }
+}
+`;
+
+  const permissionPlistLines = (ast.permissions || [])
+    .filter(p => IOS_PERMISSION_PLIST_KEYS[p.permission])
+    .map(p => `        INFOPLIST_KEY_${IOS_PERMISSION_PLIST_KEYS[p.permission]}: ${swiftStr(p.reason)}`)
+    .join('\n');
 
   const projectYml = `name: ${structName}
 options:
@@ -614,7 +1116,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: ${swiftStr(ast.name)}
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.9"
-`;
+${permissionPlistLines ? permissionPlistLines + '\n' : ''}`;
 
   return {
     ast,
@@ -623,6 +1125,7 @@ targets:
     files: {
       [`Sources/${structName}App.swift`]: appSwift,
       'Sources/ContentView.swift': contentViewSwift,
+      'Sources/SparkNativeBridge.swift': nativeBridgeSwift,
       'project.yml': projectYml,
       'main.spark': source || ''
     }

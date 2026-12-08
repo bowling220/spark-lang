@@ -1,6 +1,6 @@
-# Spark (`v0.3.6-alpha.1`)
+# Spark (`v0.4.0`)
 
-> **Status: Alpha / Experimental.** Spark is under active development. Web and headless runtimes are verified in automated tests; native iOS SwiftUI compilation is prepared for macOS Simulator CI and is not yet marked production-ready.
+> **Status: Experimental / v0.4.0 Native Mobile APIs.** Headless, Web/PWA, and cross-platform conformance suites are verified in automated tests. Native iOS SwiftUI apps (including `SparkNativeBridge.swift` and `Info.plist` permissions) are verified via macOS Xcode Simulator CI; physical iPhone testing is required for real camera, Face ID, CoreMotion, and Taptic Engine validation.
 
 **Spark** is an experimental, plain-English, indentation-based, mobile-first programming language with **zero external runtime dependencies** and **no structural curly braces**.
 
@@ -89,9 +89,9 @@ spark run
 
 | Platform | Status | Notes |
 | --- | --- | --- |
-| Headless Runtime (Node.js 20+) | **Verified** | Full v0.3.6 support (imports, components, functions, async `fetch`, lifecycle) |
-| Standalone Web / PWA (`--target web`) | **Verified** | Self-contained HTML5 + manifest + mobile safe-area layout |
-| Native iOS SwiftUI (`--target ios`) | **Experimental / Pending Mac CI** | Generates SwiftUI + `SparkValue` JSON + `URLSession` + XcodeGen `project.yml`. Compiling `.ipa`/simulator binaries requires macOS Xcode (see `.github/workflows/ios-verify.yml`). |
+| Headless Runtime (Node.js 20+) | **Verified** | Full v0.4.0 support (imports, components, functions, async `fetch`, capability adapter, sandboxed files, lifecycle) |
+| Standalone Web / PWA (`--target web`) | **Verified** | Self-contained HTML5 + manifest + browser capability adapter (Geolocation, Notifications, Share, Clipboard, Audio, Motion; honestly rejects Biometrics/Keychain) |
+| Native iOS SwiftUI (`--target ios`) | **Simulator CI Verified** | Generates SwiftUI + `SparkNativeBridge.swift` (`AVFoundation`, `CoreLocation`, `UserNotifications`, `LocalAuthentication`, `Security` Keychain, `CoreMotion`, `UIKit`) + auto `Info.plist` usage descriptions. Physical-device testing is separate from simulator compilation. |
 | Android | **Not Implemented** | Planned for a future phase |
 
 See the full [Platform Compatibility Matrix](docs/COMPATIBILITY.md).
@@ -101,7 +101,8 @@ See the full [Platform Compatibility Matrix](docs/COMPATIBILITY.md).
 ## Architecture Overview
 
 - `src/lexer.js` — Indentation-aware tokenizer (`INDENT`/`DEDENT`/`LINE`)
-- `src/ast.js` & `src/parser.js` — Formal versioned AST (`astVersion: 2`) & recursive-descent parser
+- `src/ast.js` & `src/parser.js` — Formal versioned AST (`astVersion: 3`) & recursive-descent parser
+- `src/capabilities.js` — Standardized Platform Capability Interface, permission model & sandboxed file validation
 - `src/modules.js` — Multi-file `.spark` resolver (named/namespace imports, cycle & symlink escape detection)
 - `src/analyzer.js` — Cross-file semantic analyzer, optional type checks, secret scanning
 - `src/stdlib.js` — 39 deterministic built-ins & sandboxed expression evaluator
@@ -115,8 +116,9 @@ See the full [Platform Compatibility Matrix](docs/COMPATIBILITY.md).
 ## Documentation & Examples
 
 - [Language Specification](docs/SPECIFICATION.md)
+- [Native Mobile APIs Guide](docs/NATIVE_APIS.md)
 - [Platform Compatibility Matrix](docs/COMPATIBILITY.md)
-- [12 Standalone Example Apps](examples/) (Counter, Calculator, To-Do, Expense Tracker, Habit Tracker, Multi-Screen, Weather API, Shopping List, Personal Budget, Product Catalog, Notes, Multi-Tab Dashboard)
+- [21 Standalone Example Apps](examples/) (12 Core/Multi-file + 9 Native Mobile API apps: Photo Journal, GPS Tracker, Reminder Manager, Secure Notes, Voice Recorder, Device Diagnostics, Motion Game, Document Manager, Native Showcase)
 - [Static Docs Website](website/index.html) (GitHub Pages ready)
 - [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 

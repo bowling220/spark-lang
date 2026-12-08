@@ -11,10 +11,12 @@ import { exportSparkIos } from '../src/exporters/ios.js';
 const examplesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../examples');
 const ALL_EXAMPLES = [
   'counter', 'calculator', 'todo-list', 'expense-tracker', 'habit-tracker', 'multi-screen',
-  'weather-app', 'shopping-list', 'personal-budget', 'product-catalog', 'notes-app', 'dashboard'
+  'weather-app', 'shopping-list', 'personal-budget', 'product-catalog', 'notes-app', 'dashboard',
+  'photo-journal', 'gps-tracker', 'reminder-manager', 'secure-notes', 'voice-recorder',
+  'device-diagnostics', 'motion-game', 'document-manager', 'native-showcase'
 ];
 
-test('all 12 standalone Spark examples (v0.2 + v0.3 multi-file) resolve, validate, boot, and export to Web & iOS', async () => {
+test('all 21 standalone Spark examples (v0.2 + v0.3 + v0.4 native) resolve, validate, boot, and export to Web & iOS', async () => {
   for (const name of ALL_EXAMPLES) {
     const project = await loadSparkProject(path.join(examplesDir, name));
     const { ast } = await resolveSparkModules(project.source, {

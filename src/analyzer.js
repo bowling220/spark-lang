@@ -3,6 +3,7 @@
 import { SparkDiagnosticError, createDiagnostic } from './diagnostics.js';
 import { RESERVED_KEYWORDS } from './lexer.js';
 import { evalSparkExpr } from './stdlib.js';
+import { PERMISSION_TYPES } from './capabilities.js';
 
 const VALID_TYPES = new Set(['number', 'text', 'bool', 'list', 'record']);
 const SECRET_PATTERNS = [/\bsk_live_[A-Za-z0-9]{12,}/, /\bghp_[A-Za-z0-9]{20,}/, /\bAKIA[0-9A-Z]{16}\b/];
@@ -59,6 +60,21 @@ export function analyzeSpark(ast, source = '') {
           );
         }
       }
+    }
+  }
+
+  // Validate permission declarations
+  const declaredPermissions = new Set();
+  for (const perm of ast.permissions || []) {
+    if (!PERMISSION_TYPES.has(perm.permission)) {
+      addError(
+        `Unknown permission "${perm.permission}".`,
+        perm,
+        `Valid permissions: ${[...PERMISSION_TYPES].join(', ')}.`,
+        'SPARK_SEM_PERMISSION'
+      );
+    } else {
+      declaredPermissions.add(perm.permission);
     }
   }
 
@@ -181,6 +197,27 @@ export function analyzeSpark(ast, source = '') {
         if (!declaredVars.has(act.target) && !scoped.has(act.target)) {
           addError(`fetch target "${act.target}" is not declared.`, act, `Declare \`var ${act.target} = null\` near the top of your app.`, 'SPARK_SEM_UNDECLARED_VAR');
         }
+      } else if ([
+        'capturePhoto', 'pickPhoto', 'captureVideo', 'getLocation', 'watchLocation',
+        'authenticate', 'secureRead', 'recordAudio', 'readFile', 'listFiles',
+        'getDevice', 'watchMotion', 'readClipboard', 'requestPermission', 'checkCapability'
+      ].includes(act.type)) {
+        if (!declaredVars.has(act.target) && !scoped.has(act.target)) {
+          addError(`Target variable "${act.target}" is not declared.`, act, `Declare \`var ${act.target} = null\` near the top of your app.`, 'SPARK_SEM_UNDECLARED_VAR');
+        }
+        const neededPerm = {
+          capturePhoto: 'camera', captureVideo: 'camera', pickPhoto: 'photos',
+          getLocation: 'location', watchLocation: 'location',
+          recordAudio: 'microphone', authenticate: 'biometrics', watchMotion: 'motion'
+        }[act.type];
+        if (neededPerm && !declaredPermissions.has(neededPerm)) {
+          addWarning(
+            `Action "${act.type}" uses ${neededPerm} without a \`permission ${neededPerm} "..."\` declaration.`,
+            act,
+            `Add \`permission ${neededPerm} "Explain why your app needs ${neededPerm}"\` near the top of your app.`,
+            'SPARK_WARN_MISSING_PERMISSION'
+          );
+        }
       } else if (act.type === 'open') {
         if (!screenNames.has(act.screen)) {
           addError(`Screen "${act.screen}" does not exist.`, act, `Available screens: ${[...screenNames].join(', ')}.`, 'SPARK_SEM_UNKNOWN_SCREEN');
@@ -262,8 +299,9 @@ export function analyzeSpark(ast, source = '') {
   for (const comp of ast.components || []) {
     checkNodes(comp.children, new Set(comp.params.map(p => p.name)));
   }
-  for (const hook of Object.values(ast.lifecycle || {})) {
-    checkActions(hook);
+  for (const [key, hook] of Object.entries(ast.lifecycle || {})) {
+    if (Array.isArray(hook)) checkActions(hook);
+    else if (hook?.actions) checkActions(hook.actions, new Set([hook.param || key]));
   }
   for (const screen of ast.screens || []) {
     if (!screen.children.length) {

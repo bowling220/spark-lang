@@ -1,0 +1,45 @@
+app "Motion Balance Game"
+theme dark mint
+
+permission motion "Read device tilt to steer the balance indicator."
+
+var accel = null
+var isActive = false
+var score = 0
+var statusMsg = "Tap Start to read accelerometer"
+
+screen Home:
+  title "Motion Balance"
+  subtitle "Tilt your device to stay centered"
+  badge "{statusMsg}"
+
+  card:
+    subtitle "Score: {score}"
+    if accel != null:
+      text "Tilt X: {round(accel.x, 2)}"
+      text "Tilt Y: {round(accel.y, 2)}"
+      text "Tilt Z: {round(accel.z, 2)}"
+    else:
+      note "Waiting for motion sensor readings..."
+
+    row:
+      button "Start Sensors":
+        try:
+          watch motion rate 80 -> accel
+          set isActive to true
+          set statusMsg to "Sensor active"
+          vibrate light
+        catch error:
+          set statusMsg to error.message
+          toast error.message
+      ghost button "Stop":
+        stop motion
+        set isActive to false
+        set statusMsg to "Paused"
+
+    button "Score Point":
+      add 10 to score
+      try:
+        vibrate success
+      catch error:
+        toast "Point scored"

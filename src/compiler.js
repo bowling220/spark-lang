@@ -44,6 +44,48 @@ function emitAction(act, indent, filename) {
       const timeout = act.timeoutMs || 10000;
       return `${indent}fetch(${method}, ${act.urlExpr}, ${body}, ${headers}, ${timeout}, ${act.target})`;
     }
+    case 'notifyLocal':
+      return `${indent}notify(${act.titleExpr} + ": " + ${act.messageExpr})`;
+    case 'capturePhoto':
+    case 'pickPhoto':
+    case 'captureVideo':
+    case 'getLocation':
+    case 'watchLocation':
+    case 'stopLocation':
+    case 'scheduleNotification':
+    case 'cancelNotifications':
+    case 'vibrate':
+    case 'authenticate':
+    case 'secureSave':
+    case 'secureRead':
+    case 'secureDelete':
+    case 'recordAudio':
+    case 'stopRecording':
+    case 'playAudio':
+    case 'pauseAudio':
+    case 'resumeAudio':
+    case 'stopAudio':
+    case 'writeFile':
+    case 'readFile':
+    case 'deleteFile':
+    case 'listFiles':
+    case 'getDevice':
+    case 'watchMotion':
+    case 'stopMotion':
+    case 'share':
+    case 'copyClipboard':
+    case 'readClipboard':
+    case 'openUrl':
+    case 'requestPermission':
+    case 'checkCapability':
+      throw new SparkDiagnosticError({
+        message: `Native action "${act.type}" is not supported in legacy Forge 3 IR compilation.`,
+        line: act.line || 1,
+        column: act.column || 1,
+        filename,
+        suggestion: 'Run this app with SparkRuntime, `spark build --target web`, or `spark build --target ios`.',
+        code: 'SPARK_FORGE_NATIVE_ONLY'
+      });
     default: return '';
   }
 }

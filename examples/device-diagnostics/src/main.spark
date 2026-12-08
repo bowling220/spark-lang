@@ -1,0 +1,59 @@
+app "Device Diagnostics"
+theme dark ocean
+
+var info = null
+var hasCamera = false
+var hasBiometrics = false
+var hasLocation = false
+var hasHaptics = false
+var clipPreview = ""
+
+on launch:
+  get device -> info
+  check capability camera -> hasCamera
+  check capability biometrics -> hasBiometrics
+  check capability location -> hasLocation
+  check capability haptics -> hasHaptics
+
+screen Home:
+  title "Device Diagnostics"
+  subtitle "Hardware & platform capabilities"
+
+  if info != null:
+    card:
+      subtitle "System Info"
+      text "Platform: {info.platform}"
+      text "OS Version: {info.osVersion}"
+      text "Screen: {info.screenWidth} x {info.screenHeight}"
+      text "Battery: {info.batteryLevel}%"
+      note "Orientation: {info.orientation}"
+
+  card:
+    subtitle "Capabilities"
+    text "Camera: {hasCamera}"
+    text "Biometrics: {hasBiometrics}"
+    text "Location: {hasLocation}"
+    text "Haptics: {hasHaptics}"
+
+  card:
+    row:
+      button "Refresh":
+        get device -> info
+        toast "Diagnostics refreshed"
+      ghost button "Copy Report":
+        try:
+          copy "Spark Device: {info.platform} ({info.osVersion})"
+          toast "Copied to clipboard"
+        catch error:
+          toast error.message
+    row:
+      ghost button "Share":
+        try:
+          share "Spark Device Diagnostics"
+        catch error:
+          toast error.message
+      ghost button "Open Docs":
+        try:
+          open url "https://github.com/bowling220/spark-lang"
+        catch error:
+          toast error.message

@@ -1,5 +1,5 @@
-// Formal Spark AST schema (v2 — Spark v0.3.0, backward compatible with v0.2.0).
-export const SPARK_AST_VERSION = 2;
+// Formal Spark AST schema (v3 — Spark v0.4.0, backward compatible with v0.2/v0.3).
+export const SPARK_AST_VERSION = 3;
 
 export function createAppNode({
   name,
@@ -7,6 +7,7 @@ export function createAppNode({
   theme,
   hasTheme,
   imports = [],
+  permissions = [],
   variables = [],
   components = [],
   functions = [],
@@ -25,6 +26,7 @@ export function createAppNode({
     theme,
     hasTheme,
     imports,
+    permissions,
     variables,
     components,
     functions,
@@ -35,6 +37,10 @@ export function createAppNode({
     filename,
     line
   };
+}
+
+export function createPermissionNode({ permission, reason, line, column }) {
+  return { kind: 'Permission', permission, reason, line, column };
 }
 
 export function createImportNode({ kind, specifiers = [], namespace = null, path: importPath, line, column }) {

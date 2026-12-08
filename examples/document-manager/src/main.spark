@@ -1,0 +1,60 @@
+app "Document Manager"
+theme light
+
+var fileName = "readme.txt"
+var draftBody = "Hello from Spark sandboxed storage!"
+var loadedBody = ""
+var docList = []
+
+on launch:
+  try:
+    list files -> docList
+  catch error:
+    toast error.message
+
+screen Home:
+  title "Document Manager"
+  subtitle "Sandboxed local file storage"
+
+  card:
+    input "File name (e.g. notes.txt)" -> fileName
+    notes "File contents..." -> draftBody
+    row:
+      button "Save File":
+        try:
+          write file fileName = draftBody
+          list files -> docList
+          toast "Saved {fileName}"
+        catch error:
+          toast error.message
+      ghost button "Read File":
+        try:
+          read file fileName -> loadedBody
+          toast "Loaded {fileName}"
+        catch error:
+          toast error.message
+    row:
+      ghost button "Delete File":
+        try:
+          delete file fileName
+          list files -> docList
+          set loadedBody to ""
+          toast "Deleted {fileName}"
+        catch error:
+          toast error.message
+      ghost button "Copy Contents":
+        try:
+          copy loadedBody
+          toast "Copied file contents"
+        catch error:
+          toast error.message
+
+  if !isEmpty(loadedBody):
+    card:
+      subtitle "File Preview"
+      text "{loadedBody}"
+
+  card:
+    subtitle "Files ({len(docList)})"
+    for fname in docList:
+      text "📄 {fname}"

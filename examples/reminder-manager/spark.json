@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Reminder Manager",
+  "slug": "reminder-manager",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.remindermanager", "deploymentTarget": "16.0" } }
+}

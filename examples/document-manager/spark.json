@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Document Manager",
+  "slug": "document-manager",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.documentmanager", "deploymentTarget": "16.0" } }
+}

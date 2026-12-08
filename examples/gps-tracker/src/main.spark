@@ -1,0 +1,50 @@
+app "GPS Location Tracker"
+theme dark ocean
+
+permission location "Track your current GPS coordinates and distance traveled."
+
+var currentPos = null
+var isTracking = false
+var statusMsg = "Idle"
+var homeLat = 37.7749
+var homeLon = -122.4194
+
+screen Home:
+  title "GPS Tracker"
+  subtitle "Live coordinates & distance"
+  badge "{statusMsg}"
+
+  card:
+    if currentPos != null:
+      subtitle "Current Position"
+      text "Latitude: {round(currentPos.latitude, 4)}"
+      text "Longitude: {round(currentPos.longitude, 4)}"
+      note "Accuracy: {round(currentPos.accuracy, 1)} m"
+      note "Distance from SF: {distanceKm(currentPos.latitude, currentPos.longitude, homeLat, homeLon)} km"
+    else:
+      empty "No GPS Fix Yet" "Tap Get Location or Start Tracking."
+
+    row:
+      button "Get Location":
+        try:
+          get location -> currentPos
+          vibrate selection
+          set statusMsg to "Location updated"
+        catch error:
+          set statusMsg to error.message
+          toast error.message
+      ghost button "Start Tracking":
+        try:
+          watch location -> currentPos
+          set isTracking to true
+          set statusMsg to "Tracking live"
+        catch error:
+          set statusMsg to error.message
+          toast error.message
+
+    if isTracking:
+      ghost button "Stop Tracking":
+        stop location
+        set isTracking to false
+        set statusMsg to "Stopped"
+        toast "Location tracking stopped"

@@ -24,7 +24,7 @@ jobs:
       - name: Export and compile Spark examples for iOS Simulator
         run: |
           set -e
-          for dir in examples/counter examples/calculator examples/todo-list examples/multi-screen examples/dashboard examples/weather-app; do
+          for dir in examples/counter examples/calculator examples/todo-list examples/multi-screen examples/dashboard examples/weather-app examples/native-showcase examples/secure-notes examples/gps-tracker examples/document-manager examples/device-diagnostics; do
             name=$(basename "$dir")
             echo "=== Building iOS SwiftUI target for $name ==="
             node bin/spark.mjs build "$dir" --target ios --out "build/ci-ios/$name"

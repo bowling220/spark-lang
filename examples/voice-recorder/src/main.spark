@@ -1,0 +1,59 @@
+app "Voice Recorder"
+theme dark sunset
+
+permission microphone "Record voice memos using your device microphone."
+
+var recording = null
+var isRecording = false
+var statusMsg = "Ready"
+
+screen Home:
+  title "Voice Recorder"
+  subtitle "Record & play back memos"
+  badge "{statusMsg}"
+
+  card:
+    row:
+      button "Start Recording":
+        try:
+          set isRecording to true
+          set statusMsg to "Recording..."
+          vibrate medium
+          record audio -> recording
+          set isRecording to false
+          set statusMsg to "Saved clip"
+        catch error:
+          set isRecording to false
+          set statusMsg to error.message
+          toast error.message
+      ghost button "Stop":
+        try:
+          stop recording
+          set isRecording to false
+          set statusMsg to "Stopped"
+        catch error:
+          toast error.message
+
+  if recording != null:
+    card:
+      subtitle "Latest Clip"
+      note "File: {recording.uri}"
+      row:
+        button "Play":
+          try:
+            play audio recording.uri
+            set statusMsg to "Playing"
+          catch error:
+            toast error.message
+        ghost button "Pause":
+          try:
+            pause audio
+            set statusMsg to "Paused"
+          catch error:
+            toast error.message
+        ghost button "Stop Audio":
+          try:
+            stop audio
+            set statusMsg to "Ready"
+          catch error:
+            toast error.message

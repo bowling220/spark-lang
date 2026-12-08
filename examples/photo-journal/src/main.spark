@@ -1,0 +1,58 @@
+app "Photo Journal"
+theme dark sunset
+
+permission camera "Capture moments directly into your photo journal."
+permission photos "Import photos from your photo library."
+
+var latestPhoto = null
+var caption = ""
+var statusMsg = "Ready to capture"
+save entries = []
+
+screen Home:
+  title "Photo Journal"
+  subtitle "Capture and organize daily moments"
+  badge "{statusMsg}"
+
+  card:
+    input "Write a caption..." -> caption
+    row:
+      button "Take Photo":
+        try:
+          capture photo rear -> latestPhoto
+          vibrate light
+          set statusMsg to "Photo captured"
+        catch error:
+          set statusMsg to error.message
+          toast error.message
+      ghost button "Pick Photo":
+        try:
+          pick photo -> latestPhoto
+          set statusMsg to "Photo selected"
+        catch error:
+          set statusMsg to error.message
+          toast error.message
+
+    button "Save Entry":
+      if isEmpty(caption):
+        toast "Add a caption first"
+      else:
+        push caption to entries
+        set caption to ""
+        vibrate success
+        toast "Saved to journal"
+
+  if latestPhoto != null:
+    card:
+      subtitle "Latest Capture"
+      note "URI: {latestPhoto.uri}"
+      ghost button "Share Caption":
+        try:
+          share "Photo Journal: {statusMsg}"
+        catch error:
+          toast error.message
+
+  card:
+    subtitle "Entries ({len(entries)})"
+    for item in entries:
+      text "• {item}"

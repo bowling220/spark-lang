@@ -1,0 +1,89 @@
+app "Native API Showcase"
+theme dark mint
+
+permission camera "Take photos in the showcase demo."
+permission location "Inspect live GPS coordinates."
+permission notifications "Send local demo notifications."
+permission biometrics "Test Face ID / Touch ID authentication."
+
+var deviceInfo = null
+var lastLink = "None"
+var clipContent = ""
+var permResult = "not_determined"
+var hasFiles = false
+var demoFiles = []
+
+on launch:
+  get device -> deviceInfo
+  check capability files -> hasFiles
+  try:
+    list files -> demoFiles
+  catch error:
+    toast error.message
+
+on deeplink(link):
+  set lastLink to link
+  toast "Opened link: {link}"
+
+tabs:
+  tab "Overview" icon "📱" -> Home
+  tab "Tools" icon "🛠️" -> Tools
+
+screen Home:
+  title "Spark Native v0.4"
+  subtitle "Mobile hardware & OS showcase"
+  badge "Deep Link: {lastLink}"
+
+  if deviceInfo != null:
+    card:
+      subtitle "Device"
+      text "Platform: {deviceInfo.platform} ({deviceInfo.osVersion})"
+      note "Files capability: {hasFiles} ({len(demoFiles)} files)"
+
+  card:
+    subtitle "Haptics & Notifications"
+    row:
+      button "Haptic Tap":
+        try:
+          vibrate medium
+          toast "Triggered medium haptic"
+        catch error:
+          toast error.message
+      ghost button "Send Alert":
+        try:
+          notify "Spark v0.4" message "Native notification triggered!"
+          toast "Notification sent"
+        catch error:
+          toast error.message
+
+screen Tools:
+  title "System Tools"
+  subtitle "Clipboard, permissions & sandbox files"
+
+  card:
+    text "Clipboard: {clipContent}"
+    row:
+      button "Copy Sample":
+        try:
+          copy "Hello from Spark v0.4.0!"
+          toast "Copied!"
+        catch error:
+          toast error.message
+      ghost button "Read Clipboard":
+        try:
+          read clipboard -> clipContent
+        catch error:
+          toast error.message
+
+  card:
+    text "Notification permission: {permResult}"
+    row:
+      button "Request Perm":
+        request permission notifications -> permResult
+      ghost button "Save Test File":
+        try:
+          write file "showcase.txt" = "Created by Spark Native Showcase"
+          list files -> demoFiles
+          toast "Saved showcase.txt"
+        catch error:
+          toast error.message

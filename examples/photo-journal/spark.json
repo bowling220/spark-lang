@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Photo Journal",
+  "slug": "photo-journal",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.photojournal", "deploymentTarget": "16.0" } }
+}

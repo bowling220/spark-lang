@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Native API Showcase",
+  "slug": "native-showcase",
+  "version": "0.4.0",
+  "entry": "src/main.spark",
+  "build": { "outDir": "build", "ios": { "bundleId": "com.spark.nativeshowcase", "deploymentTarget": "16.0" } }
+}

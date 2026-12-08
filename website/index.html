@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Spark — Plain-English Mobile Programming Language (v0.3.6 Alpha)</title>
+  <title>Spark — Plain-English Mobile Programming Language (v0.4.0)</title>
   <style>
     :root{--bg:#0d131a;--surface:#16202b;--accent:#6ee7b7;--text:#f1f5f9;--muted:#94a3b8;--border:rgba(255,255,255,.09)}
     *{box-sizing:border-box}
@@ -36,7 +36,7 @@
 <body>
 <header>
   <div class="nav">
-    <a class="brand" href="#"><span>⚡ Spark</span><span class="pill">v0.3.6 ALPHA</span></a>
+    <a class="brand" href="#"><span>⚡ Spark</span><span class="pill">v0.4.0</span></a>
     <nav>
       <a href="#start">Getting Started</a>
       <a href="#language">Language</a>
@@ -95,19 +95,20 @@ screen Home:
       <div class="card"><h3>Components &amp; Functions</h3><p>Define reusable <code>component Card(item, tag = "NEW"):</code>, pure <code>function total(a, b):</code>, and reusable <code>action save():</code> blocks.</p></div>
       <div class="card"><h3>Async Networking</h3><p>Use <code>try:</code> / <code>catch error:</code> with <code>fetch "https://..." -&gt; data</code>, host allowlists, pre-redirect validation, and 5 MB streaming limits.</p></div>
       <div class="card"><h3>Mobile UI Primitives</h3><p><code>tabs:</code>, <code>sheet "Title" when flag:</code>, <code>search</code>, <code>loading</code>, <code>empty</code>, <code>confirm</code>, <code>alert</code>, <code>card</code>, <code>grid</code>, <code>slider</code>, <code>picker</code>, <code>toggle</code>, <code>progress</code>.</p></div>
-      <div class="card"><h3>Lifecycle Events</h3><p>App-level <code>on launch:</code>, <code>on foreground:</code>, <code>on background:</code> and screen-level <code>on appear:</code>, <code>on disappear:</code>.</p></div>
+      <div class="card"><h3>Lifecycle Events</h3><p>App-level <code>on launch:</code>, <code>on foreground:</code>, <code>on background:</code>, <code>on deeplink(link):</code>, <code>on notification(note):</code>, and screen-level <code>on appear:</code>, <code>on disappear:</code>.</p></div>
+      <div class="card"><h3>Native Mobile APIs (v0.4.0)</h3><p>Camera, GPS (<code>distanceKm</code>), Local Notifications, Haptics, Face ID &amp; Keychain, Audio, Sandboxed Files, Device Info, Motion Sensors, Share, Clipboard, and <code>permission</code> declarations with auto iOS <code>Info.plist</code> keys.</p></div>
     </div>
   </section>
 
   <section id="stdlib">
-    <h2>Standard Library (39 Built-ins)</h2>
+    <h2>Standard Library (40 Built-ins)</h2>
     <table>
       <thead><tr><th>Category</th><th>Functions</th></tr></thead>
       <tbody>
         <tr><td>Core</td><td><code>len</code>, <code>trim</code>, <code>upper</code>, <code>lower</code>, <code>round</code>, <code>min</code>, <code>max</code>, <code>contains</code>, <code>number</code>, <code>text</code></td></tr>
         <tr><td>Lists</td><td><code>filterBy</code>, <code>searchBy</code>, <code>sortBy</code>, <code>mapField</code>, <code>sumBy</code>, <code>first</code>, <code>last</code>, <code>slice</code>, <code>join</code></td></tr>
         <tr><td>Records</td><td><code>setField</code>, <code>merge</code>, <code>keys</code></td></tr>
-        <tr><td>Text &amp; Math</td><td><code>split</code>, <code>replace</code>, <code>startsWith</code>, <code>endsWith</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>clamp</code></td></tr>
+        <tr><td>Text &amp; Math</td><td><code>split</code>, <code>replace</code>, <code>startsWith</code>, <code>endsWith</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>clamp</code>, <code>distanceKm</code></td></tr>
         <tr><td>Dates, JSON &amp; Validation</td><td><code>now</code>, <code>today</code>, <code>formatDate</code>, <code>jsonEncode</code>, <code>jsonDecode</code>, <code>uuid</code>, <code>isEmail</code>, <code>isUrl</code>, <code>isEmpty</code></td></tr>
       </tbody>
     </table>

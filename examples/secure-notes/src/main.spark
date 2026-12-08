@@ -1,0 +1,65 @@
+app "Secure Notes"
+theme dark violet
+
+permission biometrics "Use Face ID or Touch ID to unlock your encrypted vault."
+
+var isUnlocked = false
+var secretDraft = ""
+var loadedSecret = ""
+var vaultStatus = "Locked"
+
+screen Home:
+  title "Secure Vault"
+  subtitle "Biometrics & hardware Keychain"
+  badge "{vaultStatus}"
+
+  if isUnlocked:
+    card:
+      notes "Enter confidential note..." -> secretDraft
+      row:
+        button "Save to Keychain":
+          try:
+            secure save "vault.primary" = secretDraft
+            vibrate success
+            set vaultStatus to "Saved securely"
+            toast "Encrypted in Keychain"
+          catch error:
+            set vaultStatus to error.message
+            toast error.message
+        ghost button "Read Secret":
+          try:
+            secure read "vault.primary" -> loadedSecret
+            set vaultStatus to "Decrypted"
+          catch error:
+            toast error.message
+      row:
+        ghost button "Delete Secret":
+          try:
+            secure delete "vault.primary"
+            set loadedSecret to ""
+            toast "Secret deleted"
+          catch error:
+            toast error.message
+        ghost button "Lock Vault":
+          set isUnlocked to false
+          set loadedSecret to ""
+          set vaultStatus to "Locked"
+
+    if !isEmpty(loadedSecret):
+      card:
+        subtitle "Decrypted Note"
+        text "{loadedSecret}"
+  else:
+    card:
+      empty "Vault Locked" "Authenticate with Face ID or Touch ID to access secrets."
+      button "Unlock with Biometrics":
+        try:
+          authenticate "Unlock Secure Notes" -> isUnlocked
+          if isUnlocked:
+            vibrate success
+            set vaultStatus to "Unlocked"
+          else:
+            set vaultStatus to "Authentication declined"
+        catch error:
+          set vaultStatus to error.message
+          toast error.message

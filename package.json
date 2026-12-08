@@ -1,6 +1,6 @@
 {
   "name": "spark-lang",
-  "version": "0.3.6-alpha.1",
+  "version": "0.4.0",
   "description": "Spark — an experimental, plain-English, indentation-based, mobile-first programming language",
   "type": "module",
   "license": "MIT",

@@ -2,7 +2,7 @@
 import { SparkDiagnosticError } from './diagnostics.js';
 import { lexSpark, THEME_PRESETS } from './lexer.js';
 import {
-  createAppNode, createImportNode, createVariableNode,
+  createAppNode, createImportNode, createPermissionNode, createVariableNode,
   createComponentNode, createFunctionNode, createActionDefNode,
   createScreenNode, createUiNode, createActionNode
 } from './ast.js';
@@ -133,6 +133,84 @@ function parseActionLine(tok, source, filename) {
   if (t.startsWith('fetch ')) {
     const parsedFetch = parseFetchLine(t, tok);
     if (parsedFetch) return parsedFetch;
+  }
+  // v0.4.0 Native Mobile APIs
+  if ((m = t.match(/^capture\s+photo(?:\s+(front|rear))?\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('capturePhoto', { camera: m[1] || 'rear', target: m[2] }, tok);
+  }
+  if ((m = t.match(/^pick\s+photo\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('pickPhoto', { target: m[1] }, tok);
+  }
+  if ((m = t.match(/^capture\s+video(?:\s+(front|rear))?\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('captureVideo', { camera: m[1] || 'rear', target: m[2] }, tok);
+  }
+  if ((m = t.match(/^get\s+location\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('getLocation', { target: m[1] }, tok);
+  }
+  if ((m = t.match(/^watch\s+location\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('watchLocation', { target: m[1] }, tok);
+  }
+  if (t === 'stop location') return createActionNode('stopLocation', {}, tok);
+  if ((m = t.match(/^notify\s+(.+?)\s+message\s+(.+)$/))) {
+    return createActionNode('notifyLocal', { titleExpr: m[1].trim(), messageExpr: m[2].trim() }, tok);
+  }
+  if ((m = t.match(/^schedule\s+notification\s+(.+?)\s+at\s+(.+?)(?:\s+repeat\s+(hourly|daily|weekly))?$/))) {
+    return createActionNode('scheduleNotification', { titleExpr: m[1].trim(), atExpr: m[2].trim(), repeat: m[3] || null }, tok);
+  }
+  if (t === 'cancel notifications') return createActionNode('cancelNotifications', {}, tok);
+  if ((m = t.match(/^vibrate\s+(light|medium|heavy|success|warning|error|selection)$/))) {
+    return createActionNode('vibrate', { style: m[1] }, tok);
+  }
+  if ((m = t.match(/^authenticate\s+(.+?)\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('authenticate', { reasonExpr: m[1].trim(), target: m[2] }, tok);
+  }
+  if ((m = t.match(/^secure\s+save\s+(.+?)\s*=\s*(.+)$/))) {
+    return createActionNode('secureSave', { keyExpr: m[1].trim(), valueExpr: m[2].trim() }, tok);
+  }
+  if ((m = t.match(/^secure\s+read\s+(.+?)\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('secureRead', { keyExpr: m[1].trim(), target: m[2] }, tok);
+  }
+  if ((m = t.match(/^secure\s+delete\s+(.+)$/))) {
+    return createActionNode('secureDelete', { keyExpr: m[1].trim() }, tok);
+  }
+  if ((m = t.match(/^record\s+audio\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('recordAudio', { target: m[1] }, tok);
+  }
+  if (t === 'stop recording') return createActionNode('stopRecording', {}, tok);
+  if ((m = t.match(/^play\s+audio\s+(.+)$/))) return createActionNode('playAudio', { expr: m[1].trim() }, tok);
+  if (t === 'pause audio') return createActionNode('pauseAudio', {}, tok);
+  if (t === 'resume audio') return createActionNode('resumeAudio', {}, tok);
+  if (t === 'stop audio') return createActionNode('stopAudio', {}, tok);
+  if ((m = t.match(/^write\s+file\s+(.+?)\s*=\s*(.+)$/))) {
+    return createActionNode('writeFile', { pathExpr: m[1].trim(), contentExpr: m[2].trim() }, tok);
+  }
+  if ((m = t.match(/^read\s+file\s+(.+?)\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('readFile', { pathExpr: m[1].trim(), target: m[2] }, tok);
+  }
+  if ((m = t.match(/^delete\s+file\s+(.+)$/))) {
+    return createActionNode('deleteFile', { pathExpr: m[1].trim() }, tok);
+  }
+  if ((m = t.match(/^list\s+files\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('listFiles', { target: m[1] }, tok);
+  }
+  if ((m = t.match(/^get\s+device\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('getDevice', { target: m[1] }, tok);
+  }
+  if ((m = t.match(/^watch\s+motion(?:\s+rate\s+(\d+))?\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('watchMotion', { rateMs: Number(m[1] || 100), target: m[2] }, tok);
+  }
+  if (t === 'stop motion') return createActionNode('stopMotion', {}, tok);
+  if ((m = t.match(/^share\s+(.+)$/))) return createActionNode('share', { expr: m[1].trim() }, tok);
+  if ((m = t.match(/^copy\s+(.+)$/))) return createActionNode('copyClipboard', { expr: m[1].trim() }, tok);
+  if ((m = t.match(/^read\s+clipboard\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('readClipboard', { target: m[1] }, tok);
+  }
+  if ((m = t.match(/^open\s+url\s+(.+)$/))) return createActionNode('openUrl', { expr: m[1].trim() }, tok);
+  if ((m = t.match(/^request\s+permission\s+([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('requestPermission', { permission: m[1], target: m[2] }, tok);
+  }
+  if ((m = t.match(/^check\s+capability\s+([A-Za-z_]\w*)\s*->\s*([A-Za-z_]\w*)$/))) {
+    return createActionNode('checkCapability', { capability: m[1], target: m[2] }, tok);
   }
   if ((m = t.match(/^alert\s+("[^"]*"|'[^']*')\s+(.+)$/))) {
     return createActionNode('alert', { titleExpr: m[1], messageExpr: m[2].trim() }, tok);
@@ -398,6 +476,7 @@ export function parseSpark(source, filename = '<source>', { allowModule = false 
   let theme = { ...THEME_PRESETS['dark mint'] };
   let hasTheme = false;
   const imports = [];
+  const permissions = [];
   const variables = [];
   const components = [];
   const functions = [];
@@ -480,6 +559,14 @@ export function parseSpark(source, filename = '<source>', { allowModule = false 
       tabs = parseTabsBlock();
       continue;
     }
+    if ((m = t.match(/^permission\s+([A-Za-z_]\w*)\s+("[^"]+"|'[^']+')$/))) {
+      permissions.push(createPermissionNode({ permission: m[1], reason: m[2].slice(1, -1), line: tok.line, column: tok.column }));
+      continue;
+    }
+    if ((m = t.match(/^on\s+(deeplink|notification)(?:\(([A-Za-z_]\w*)\))?:$/))) {
+      lifecycle[m[1]] = { param: m[2] || m[1], actions: parseActionBlock() };
+      continue;
+    }
     if ((m = t.match(/^on\s+(launch|foreground|background):$/))) {
       lifecycle[m[1]] = parseActionBlock();
       continue;
@@ -507,6 +594,6 @@ export function parseSpark(source, filename = '<source>', { allowModule = false 
   return createAppNode({
     name: appName || filename,
     isModule: allowModule && !appName,
-    theme, hasTheme, imports, variables, components, functions, actions, tabs, lifecycle, screens, filename, line: appLine
+    theme, hasTheme, imports, permissions, variables, components, functions, actions, tabs, lifecycle, screens, filename, line: appLine
   });
 }

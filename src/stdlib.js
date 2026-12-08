@@ -215,6 +215,16 @@ export const SPARK_BUILTINS = {
     if (Array.isArray(v)) return v.length === 0;
     if (typeof v === 'object') return Object.keys(v).length === 0;
     return false;
+  },
+  // v0.4 Geospatial Haversine distance in kilometers
+  distanceKm(args) {
+    if (args.length !== 4) throw new Error('distanceKm(lat1, lon1, lat2, lon2) expects 4 numbers.');
+    const [lat1, lon1, lat2, lon2] = args.map(Number);
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return Number((6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(3));
   }
 };
 
