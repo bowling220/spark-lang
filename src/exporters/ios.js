@@ -26,8 +26,7 @@ function swiftStr(value) {
 
 function translateExpr(expr) {
   return String(expr)
-    .replace(/\b==\s*null\b/g, '== .null')
-    .replace(/\b!=\s*null\b/g, '!= .null')
+    .replace(/([=!]=)\s*null\b/g, '$1 .null')
     .replace(/\blen\(/g, 'sparkLen(')
     .replace(/\btrim\(/g, 'sparkTrim(')
     .replace(/\bupper\(/g, 'sparkUpper(')
