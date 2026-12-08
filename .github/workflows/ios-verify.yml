@@ -1,0 +1,44 @@
+name: Native iOS Simulator Verification (Spark Examples)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/exporters/ios.js'
+      - 'examples/**'
+      - '.github/workflows/ios-verify.yml'
+
+jobs:
+  ios-simulator-compile:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install XcodeGen (free, no Apple Developer account needed)
+        run: brew install xcodegen
+
+      - name: Export and compile Spark examples for iOS Simulator
+        run: |
+          set -e
+          for dir in examples/counter examples/calculator examples/todo-list examples/multi-screen examples/dashboard examples/weather-app; do
+            name=$(basename "$dir")
+            echo "=== Building iOS SwiftUI target for $name ==="
+            node bin/spark.mjs build "$dir" --target ios --out "build/ci-ios/$name"
+            (
+              cd "build/ci-ios/$name"
+              xcodegen generate
+              proj=$(ls -d *.xcodeproj | head -n 1)
+              scheme="${proj%.xcodeproj}"
+              xcodebuild -project "$proj" \
+                -scheme "$scheme" \
+                -configuration Debug \
+                -sdk iphonesimulator \
+                -destination 'generic/platform=iOS Simulator' \
+                CODE_SIGNING_ALLOWED=NO \
+                build
+            )
+          done

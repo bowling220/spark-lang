@@ -1,0 +1,44 @@
+# Notes App — multi-file notes with search, date stamps, modal sheet editor, and confirm delete
+app "Notes"
+import { NoteCard } from "./components/NoteCard.spark"
+theme dark ocean
+
+save notesList: list = [{id: "n1", title: "Welcome to Spark", body: "Write plain-English iOS apps with zero braces.", date: "2026-12-08"}]
+var searchText: text = ""
+var showEditor: bool = false
+var draftTitle: text = ""
+var draftBody: text = ""
+
+action saveNote:
+  if !isEmpty(draftTitle):
+    push {id: uuid(), title: trim(draftTitle), body: trim(draftBody), date: today()} to notesList
+    set draftTitle to ""
+    set draftBody to ""
+    set showEditor to false
+    toast "Note saved"
+  else:
+    toast "Give your note a title"
+
+action deleteNote(pos):
+  remove pos from notesList
+  toast "Note deleted"
+
+screen Home:
+  badge "SPARK NOTES"
+  title "Notes ({len(notesList)})"
+  search "Search notes..." -> searchText
+
+  button "+ New Note":
+    set showEditor to true
+
+  if len(searchBy(notesList, "title", searchText)) == 0:
+    empty "No notes yet" "Tap + New Note to write your first note."
+  else:
+    for entry in searchBy(notesList, "title", searchText) by entry.id:
+      use NoteCard(entry: entry, pos: index)
+
+  sheet "New Note" when showEditor:
+    input "Title" -> draftTitle required
+    notes "Write your note..." -> draftBody
+    button "Save Note":
+      call saveNote

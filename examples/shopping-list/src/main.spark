@@ -1,0 +1,39 @@
+# Shopping List — multi-file app with reusable components, search, and persistence
+app "Shopping List"
+import { ShoppingRow } from "./components/ShoppingRow.spark"
+theme dark mint
+
+save items: list = [{id: "1", name: "Apples", aisle: "Produce"}, {id: "2", name: "Oat Milk", aisle: "Dairy"}]
+var query: text = ""
+var draftName: text = ""
+var draftAisle: text = "Produce"
+
+action addItem:
+  if !isEmpty(draftName):
+    push {id: uuid(), name: trim(draftName), aisle: draftAisle} to items
+    set draftName to ""
+    toast "Added to list"
+  else:
+    toast "Enter an item name"
+
+action removeItem(pos):
+  remove pos from items
+  toast "Removed"
+
+screen Home:
+  badge "SHOPPING LIST"
+  title "Groceries ({len(items)})"
+  search "Search groceries..." -> query
+
+  card:
+    input "Add item..." -> draftName required:
+      call addItem
+    picker "Aisle" ["Produce", "Dairy", "Bakery", "Pantry"] -> draftAisle
+    button "Add Item":
+      call addItem
+
+  if len(searchBy(items, "name", query)) == 0:
+    empty "No matching items" "Try a different search or add a new item."
+  else:
+    for item in searchBy(items, "name", query) by item.id:
+      use ShoppingRow(item: item, pos: index)

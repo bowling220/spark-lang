@@ -1,0 +1,61 @@
+# Habit Tracker — daily streaks & hydration in Spark
+app "Habit Tracker"
+theme dark ocean
+
+save habits = ["Morning Walk", "Read 20m", "Stretch"]
+save completedCount = 1
+save waterCups = 4
+save waterGoal = 8
+var draft = ""
+
+screen Home:
+  badge "DAILY HABITS"
+  title "Today"
+
+  grid 2:
+    card:
+      note "DONE TODAY"
+      subtitle "{completedCount}"
+    card:
+      note "WATER"
+      subtitle "{waterCups}/{waterGoal}"
+
+  card:
+    subtitle "Hydration"
+    progress waterCups / waterGoal
+    row:
+      ghost button "- 1 Cup":
+        if waterCups > 0:
+          subtract 1 from waterCups
+      button "+ 1 Cup":
+        add 1 to waterCups
+        if waterCups == waterGoal:
+          toast "Water goal reached!"
+
+  subtitle "Habits ({len(habits)})"
+  for habit in habits:
+    card:
+      text habit
+      row:
+        button "Check In":
+          add 1 to completedCount
+          toast "Checked in: {habit}"
+        ghost button "Remove":
+          remove index from habits
+
+  button "+ Add Habit":
+    open AddHabit
+
+screen AddHabit:
+  ghost button "← Back":
+    back
+  title "New Habit"
+  input "Habit name" -> draft
+  button "Save Habit":
+    if trim(draft) != "":
+      push trim(draft) to habits
+      set draft to ""
+      back
+      toast "Habit saved!"
+    else:
+      toast "Enter a habit name"

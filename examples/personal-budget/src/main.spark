@@ -1,0 +1,44 @@
+# Personal Budget — multi-file app with pure functions, modal sheet, and persistence
+app "Personal Budget"
+import * as BudgetMath from "./lib/math.spark"
+theme dark sunset
+
+save monthlyLimit: number = 500
+save expenses: list = [{id: "e1", title: "Coffee", amount: 6}, {id: "e2", title: "Groceries", amount: 64}]
+var showAdd: bool = false
+var draftTitle: text = ""
+var draftAmount: number = 15
+
+action saveExpense:
+  if !isEmpty(draftTitle) && draftAmount > 0:
+    push {id: uuid(), title: trim(draftTitle), amount: draftAmount} to expenses
+    set draftTitle to ""
+    set showAdd to false
+    toast "Expense saved"
+  else:
+    toast "Enter title and positive amount"
+
+screen Home:
+  badge "PERSONAL BUDGET"
+  title "${BudgetMath.remainingBudget(monthlyLimit, sumBy(expenses, \"amount\"))} left"
+  note "{BudgetMath.percentUsed(monthlyLimit, sumBy(expenses, \"amount\"))}% of ${monthlyLimit} used"
+  progress sumBy(expenses, "amount") / monthlyLimit
+
+  button "+ Log Expense":
+    set showAdd to true
+
+  for exp in sortBy(expenses, "amount", "desc") by exp.id:
+    card:
+      row:
+        subtitle exp.title
+        text "${exp.amount}"
+      ghost button "Delete":
+        confirm "Delete this expense?":
+          remove index from expenses
+          toast "Deleted"
+
+  sheet "New Expense" when showAdd:
+    input "Expense title" -> draftTitle required
+    input "Amount ($)" -> draftAmount
+    button "Save Expense":
+      call saveExpense

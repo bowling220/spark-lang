@@ -1,0 +1,25 @@
+# Product Catalog — multi-file catalog with search, sorting, default component args, and cart
+app "Product Catalog"
+import { ProductCard } from "./components/ProductCard.spark"
+theme dark violet
+
+var products: list = [{id: "p1", name: "Mechanical Keyboard", category: "Tech", price: 129}, {id: "p2", name: "Desk Lamp", category: "Home", price: 48}, {id: "p3", name: "Studio Headphones", category: "Tech", price: 199}]
+var searchQuery: text = ""
+save cartCount: number = 0
+save cartTotal: number = 0
+
+action addToCart(price, itemName):
+  add 1 to cartCount
+  add price to cartTotal
+  toast "Added {itemName}"
+
+screen Home:
+  badge "CATALOG · CART ({cartCount} · ${cartTotal})"
+  title "Storefront"
+  search "Search products..." -> searchQuery
+
+  if len(searchBy(products, "name", searchQuery)) == 0:
+    empty "No products found" "Try another search keyword."
+  else:
+    for item in sortBy(searchBy(products, "name", searchQuery), "price", "asc") by item.id:
+      use ProductCard(product: item)

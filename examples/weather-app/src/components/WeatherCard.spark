@@ -1,0 +1,6 @@
+# Reusable weather display component
+export component WeatherCard(city, temp, wind):
+  card:
+    badge city
+    title "{temp}°C"
+    note "Wind: {wind} km/h"

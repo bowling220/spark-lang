@@ -1,0 +1,50 @@
+# Multi-Tab Dashboard — bottom tabs, reusable StatTile component, and lifecycle events
+app "Dashboard"
+import { StatTile } from "./components/StatTile.spark"
+theme dark mint
+
+save visits: number = 0
+save goalsCompleted: number = 3
+save goalTarget: number = 10
+save userName: text = "Builder"
+
+on launch:
+  add 1 to visits
+
+tabs:
+  tab "Overview" icon "📊" -> Overview
+  tab "Goals" icon "🎯" -> Goals
+  tab "Profile" icon "👤" -> Profile
+
+screen Overview:
+  badge "DASHBOARD"
+  title "Hi, {userName}"
+  grid 2:
+    use StatTile(label: "VISITS", value: "{visits}")
+    use StatTile(label: "GOALS", value: "{goalsCompleted}/{goalTarget}")
+  card:
+    subtitle "Weekly Progress"
+    progress goalsCompleted / goalTarget
+
+screen Goals:
+  on appear:
+    toast "Viewing Goals"
+  title "Goals"
+  card:
+    subtitle "{goalsCompleted} of {goalTarget} complete"
+    progress goalsCompleted / goalTarget
+    row:
+      ghost button "- 1":
+        if goalsCompleted > 0:
+          subtract 1 from goalsCompleted
+      button "+ 1":
+        add 1 to goalsCompleted
+        toast "Goal logged!"
+
+screen Profile:
+  title "Profile"
+  card:
+    note "Display name"
+    input "Your name" -> userName
+    button "Save Profile":
+      toast "Updated profile for {userName}"

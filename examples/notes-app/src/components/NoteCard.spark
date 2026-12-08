@@ -1,0 +1,9 @@
+export component NoteCard(entry, pos):
+  card:
+    row:
+      subtitle entry.title
+      badge entry.date
+    note entry.body
+    ghost button "Delete":
+      confirm "Delete note?":
+        call deleteNote(pos)

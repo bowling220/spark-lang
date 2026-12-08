@@ -1,0 +1,24 @@
+name: Spark CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [ 20, 22 ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run Spark test suite
+        run: npm test
+      - name: Verify CLI check on all examples
+        run: |
+          for dir in examples/*/; do
+            node bin/spark.mjs check "$dir"
+          done

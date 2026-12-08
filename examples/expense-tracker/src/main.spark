@@ -1,0 +1,50 @@
+# Expense Tracker — daily budget & spending log in Spark
+app "Expense Tracker"
+theme dark sunset
+
+save budget = 200
+save totalSpent = 42
+save entries = ["Coffee - $6", "Lunch - $18", "Groceries - $18"]
+var itemLabel = ""
+var itemAmount = 10
+var category = "Food"
+
+screen Home:
+  badge "BUDGET TRACKER"
+  title "${totalSpent} / ${budget}"
+  progress totalSpent / budget
+
+  card:
+    subtitle "Log Expense"
+    input "Description (e.g. Tacos)" -> itemLabel
+    picker "Category" ["Food", "Transport", "Bills", "Fun"] -> category
+    input "Amount ($)" -> itemAmount
+    button "Add Expense":
+      if trim(itemLabel) != "" && itemAmount > 0:
+        add itemAmount to totalSpent
+        push "{trim(itemLabel)} ({category}) - ${itemAmount}" to entries
+        set itemLabel to ""
+        toast "Expense logged!"
+      else:
+        toast "Enter a description and positive amount"
+
+  subtitle "Recent ({len(entries)})"
+  for entry in entries:
+    card:
+      text entry
+      ghost button "Remove":
+        remove index from entries
+
+  ghost button "Adjust Budget":
+    open Settings
+
+screen Settings:
+  ghost button "← Back":
+    back
+  title "Monthly Budget"
+  card:
+    subtitle "Budget: ${budget}"
+    slider 50 to 1000 step 25 -> budget
+  ghost button "Reset Spent":
+    set totalSpent to 0
+    toast "Total reset to $0"

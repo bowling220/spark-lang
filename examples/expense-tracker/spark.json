@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "name": "Expense Tracker",
+  "version": "1.0.0",
+  "entry": "src/main.spark",
+  "dependencies": {},
+  "build": { "outDir": "build", "web": { "pwa": true }, "ios": { "bundleId": "com.spark.expenses", "deploymentTarget": "16.0" } }
+}

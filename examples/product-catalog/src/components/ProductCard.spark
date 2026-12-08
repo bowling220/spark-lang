@@ -1,0 +1,7 @@
+export component ProductCard(product, badgeText = "IN STOCK"):
+  card:
+    badge badgeText
+    subtitle product.name
+    note "${product.price} · {product.category}"
+    button "Add to Cart":
+      call addToCart(product.price, product.name)

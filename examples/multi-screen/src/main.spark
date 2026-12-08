@@ -1,0 +1,52 @@
+# Multi-Screen App — navigation, profile, journal, and preferences in Spark
+app "Multi-Screen Guide"
+theme dark mint
+
+save username = "Explorer"
+save journal = ""
+save notifications = true
+
+screen Home:
+  badge "MULTI-SCREEN APP"
+  title "Hello, {username}"
+  note "Navigate between screens with open and back."
+
+  grid 2:
+    button "Profile":
+      open Profile
+    button "Journal":
+      open Journal
+
+  ghost button "Preferences":
+    open Preferences
+
+screen Profile:
+  ghost button "← Back":
+    back
+  title "Profile"
+  card:
+    note "Display name"
+    input "Your name" -> username
+    button "Save Name":
+      toast "Saved as {username}"
+
+screen Journal:
+  ghost button "← Back":
+    back
+  title "Journal"
+  card:
+    notes "Write your thoughts..." -> journal
+    note "{len(journal)} characters"
+    button "Save Entry":
+      toast "Journal saved locally"
+
+screen Preferences:
+  ghost button "← Back":
+    back
+  title "Preferences"
+  card:
+    toggle "Enable notifications" -> notifications
+    if notifications:
+      note "Notifications are ON."
+    else:
+      note "Notifications are muted."

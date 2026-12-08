@@ -1,0 +1,36 @@
+# To-Do List — persistent task manager in Spark
+app "Todo List"
+theme dark violet
+
+save items = ["Buy groceries", "Call Mom", "Ship Spark 0.2"]
+var draft = ""
+
+screen Home:
+  badge "TO-DO LIST"
+  title "Tasks ({len(items)})"
+
+  card:
+    input "New task..." -> draft:
+      if trim(draft) != "":
+        push trim(draft) to items
+        set draft to ""
+        toast "Task added"
+    button "Add Task":
+      if trim(draft) != "":
+        push trim(draft) to items
+        set draft to ""
+        toast "Task added"
+      else:
+        toast "Enter a task first"
+
+  if len(items) == 0:
+    card:
+      subtitle "All caught up!"
+      note "Add a task above to get started."
+
+  for item in items:
+    card:
+      text item
+      ghost button "Complete":
+        remove index from items
+        toast "Completed!"

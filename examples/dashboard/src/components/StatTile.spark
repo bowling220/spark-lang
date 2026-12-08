@@ -1,0 +1,4 @@
+export component StatTile(label, value):
+  card:
+    note label
+    title value

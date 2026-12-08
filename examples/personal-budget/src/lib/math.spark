@@ -1,0 +1,7 @@
+export function remainingBudget(limit, spent):
+  return round(max(0, limit - spent), 2)
+
+export function percentUsed(limit, spent):
+  if limit <= 0:
+    return 0
+  return round(clamp((spent / limit) * 100, 0, 100), 1)

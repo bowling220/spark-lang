@@ -1,0 +1,40 @@
+# Calculator — arithmetic calculator in Spark
+app "Calculator"
+theme dark ocean
+
+var left = 12
+var right = 4
+var op = "+"
+var result = 16
+
+screen Home:
+  badge "CALCULATOR"
+  title "{result}"
+  note "{left} {op} {right}"
+
+  card:
+    input "First number" -> left
+    picker "Operation" ["+", "-", "*", "/"] -> op
+    input "Second number" -> right
+
+  grid 2:
+    button "Add (+)":
+      set op to "+"
+      set result to round(left + right, 4)
+    button "Subtract (-)":
+      set op to "-"
+      set result to round(left - right, 4)
+    button "Multiply (*)":
+      set op to "*"
+      set result to round(left * right, 4)
+    button "Divide (/)":
+      if right == 0:
+        toast "Cannot divide by zero"
+      else:
+        set op to "/"
+        set result to round(left / right, 4)
+
+  ghost button "Clear":
+    set left to 0
+    set right to 0
+    set result to 0

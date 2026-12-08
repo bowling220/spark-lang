@@ -1,0 +1,42 @@
+# Weather App — uses public Open-Meteo API with async fetch & try/catch
+app "Weather"
+import { WeatherCard } from "./components/WeatherCard.spark"
+theme dark ocean
+
+var city: text = "New York"
+var isLoading: bool = false
+var weather = null
+var errorText: text = ""
+
+action loadWeather:
+  set isLoading to true
+  set errorText to ""
+  try:
+    fetch "https://api.open-meteo.com/v1/forecast?latitude=40.71&longitude=-74.01&current_weather=true" -> weather
+    toast "Weather updated"
+  catch error:
+    set errorText to error.message
+    toast error.message
+  set isLoading to false
+
+on launch:
+  call loadWeather
+
+screen Home:
+  badge "OPEN-METEO LIVE API"
+  title "Weather"
+
+  if isLoading:
+    loading "Fetching live forecast..."
+
+  if weather != null:
+    use WeatherCard(city: city, temp: weather.current_weather.temperature, wind: weather.current_weather.windspeed)
+  else:
+    if !isLoading:
+      empty "No forecast loaded" "Tap Refresh to fetch current conditions."
+
+  if errorText != "":
+    note errorText
+
+  button "Refresh Weather":
+    call loadWeather

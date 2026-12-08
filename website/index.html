@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Spark — Plain-English Mobile Programming Language (v0.3.6 Alpha)</title>
+  <style>
+    :root{--bg:#0d131a;--surface:#16202b;--accent:#6ee7b7;--text:#f1f5f9;--muted:#94a3b8;--border:rgba(255,255,255,.09)}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+    header{position:sticky;top:0;background:rgba(13,19,26,.9);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);z-index:20}
+    .nav{max-width:1040px;margin:0 auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+    .brand{font-weight:800;font-size:18px;color:var(--text);text-decoration:none;display:flex;align-items:center;gap:8px}
+    .pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(110,231,183,.16);color:var(--accent)}
+    nav a{color:var(--muted);text-decoration:none;margin-left:16px;font-size:14px;font-weight:600}
+    nav a:hover{color:var(--accent)}
+    main{max-width:1040px;margin:0 auto;padding:36px 20px 80px}
+    .hero{padding:24px 0 36px;border-bottom:1px solid var(--border)}
+    .hero h1{font-size:clamp(32px,5vw,48px);line-height:1.1;margin:12px 0}
+    .hero p{font-size:18px;color:var(--muted);max-width:680px}
+    section{padding:36px 0;border-bottom:1px solid var(--border)}
+    h2{font-size:26px;margin:0 0 14px}
+    h3{font-size:18px;margin:20px 0 8px;color:var(--accent)}
+    pre,code{font-family:ui-monospace,Consolas,monospace}
+    pre{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;overflow:auto;font-size:13.5px;line-height:1.5;color:#e2f8ef}
+    code{background:rgba(255,255,255,.07);padding:2px 6px;border-radius:6px;font-size:13.5px}
+    pre code{background:none;padding:0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px}
+    table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+    th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border)}
+    th{color:var(--accent);font-weight:700}
+    footer{text-align:center;padding:32px 20px;color:var(--muted);font-size:14px}
+  </style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <a class="brand" href="#"><span>⚡ Spark</span><span class="pill">v0.3.6 ALPHA</span></a>
+    <nav>
+      <a href="#start">Getting Started</a>
+      <a href="#language">Language</a>
+      <a href="#stdlib">Stdlib</a>
+      <a href="#cli">CLI</a>
+      <a href="#compatibility">Platforms</a>
+      <a href="#roadmap">Roadmap</a>
+      <a href="#contribute">Contribute</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="hero">
+    <span class="pill">EXPERIMENTAL · OPEN SOURCE · ZERO DEPENDENCIES</span>
+    <h1>Plain-English mobile apps. Zero curly braces.</h1>
+    <p>Spark is an independent, indentation-based, mobile-first programming language with a standalone CLI, headless runtime, Web/PWA exporter, and experimental native SwiftUI exporter.</p>
+  </div>
+
+  <section id="start">
+    <h2>Getting Started</h2>
+    <p>Requires <strong>Node.js 20+</strong>. Free and local — no accounts or paid services.</p>
+<pre><code>git clone https://github.com/bowling220/spark-lang.git
+cd spark-lang
+npm link
+
+spark new MyApp
+cd MyApp
+spark check
+spark test
+spark run</code></pre>
+    <h3>Your First App (<code>src/main.spark</code>)</h3>
+<pre><code>app "Quick Counter"
+theme dark ocean
+
+save count: number = 0
+
+action bump(amount = 1):
+  add amount to count
+  toast "Count is {count}"
+
+screen Home:
+  badge "SPARK"
+  title "Count: {count}"
+  row:
+    ghost button "- 1":
+      subtract 1 from count
+    button "+ 1":
+      call bump(1)</code></pre>
+  </section>
+
+  <section id="language">
+    <h2>Language Reference</h2>
+    <div class="grid">
+      <div class="card"><h3>State &amp; Persistence</h3><p><code>var x: number = 0</code> resets on relaunch. <code>save x = 0</code> persists automatically in <code>localStorage</code> (Web) or <code>UserDefaults</code> (iOS).</p></div>
+      <div class="card"><h3>Multi-File Modules</h3><p>Use <code>import "./a.spark"</code>, <code>import { Card } from "./card.spark"</code>, or <code>import * as MathUtil from "./math.spark"</code>. Circular imports and symlink escapes are blocked.</p></div>
+      <div class="card"><h3>Components &amp; Functions</h3><p>Define reusable <code>component Card(item, tag = "NEW"):</code>, pure <code>function total(a, b):</code>, and reusable <code>action save():</code> blocks.</p></div>
+      <div class="card"><h3>Async Networking</h3><p>Use <code>try:</code> / <code>catch error:</code> with <code>fetch "https://..." -&gt; data</code>, host allowlists, pre-redirect validation, and 5 MB streaming limits.</p></div>
+      <div class="card"><h3>Mobile UI Primitives</h3><p><code>tabs:</code>, <code>sheet "Title" when flag:</code>, <code>search</code>, <code>loading</code>, <code>empty</code>, <code>confirm</code>, <code>alert</code>, <code>card</code>, <code>grid</code>, <code>slider</code>, <code>picker</code>, <code>toggle</code>, <code>progress</code>.</p></div>
+      <div class="card"><h3>Lifecycle Events</h3><p>App-level <code>on launch:</code>, <code>on foreground:</code>, <code>on background:</code> and screen-level <code>on appear:</code>, <code>on disappear:</code>.</p></div>
+    </div>
+  </section>
+
+  <section id="stdlib">
+    <h2>Standard Library (39 Built-ins)</h2>
+    <table>
+      <thead><tr><th>Category</th><th>Functions</th></tr></thead>
+      <tbody>
+        <tr><td>Core</td><td><code>len</code>, <code>trim</code>, <code>upper</code>, <code>lower</code>, <code>round</code>, <code>min</code>, <code>max</code>, <code>contains</code>, <code>number</code>, <code>text</code></td></tr>
+        <tr><td>Lists</td><td><code>filterBy</code>, <code>searchBy</code>, <code>sortBy</code>, <code>mapField</code>, <code>sumBy</code>, <code>first</code>, <code>last</code>, <code>slice</code>, <code>join</code></td></tr>
+        <tr><td>Records</td><td><code>setField</code>, <code>merge</code>, <code>keys</code></td></tr>
+        <tr><td>Text &amp; Math</td><td><code>split</code>, <code>replace</code>, <code>startsWith</code>, <code>endsWith</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>clamp</code></td></tr>
+        <tr><td>Dates, JSON &amp; Validation</td><td><code>now</code>, <code>today</code>, <code>formatDate</code>, <code>jsonEncode</code>, <code>jsonDecode</code>, <code>uuid</code>, <code>isEmail</code>, <code>isUrl</code>, <code>isEmpty</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="cli">
+    <h2>CLI Reference</h2>
+    <table>
+      <thead><tr><th>Command</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>spark --version</code> / <code>--help</code></td><td>Display Spark version or help</td></tr>
+        <tr><td><code>spark new MyApp</code></td><td>Scaffold <code>spark.json</code>, <code>src/main.spark</code>, and <code>tests/</code></td></tr>
+        <tr><td><code>spark check [path]</code></td><td>Resolve imports, parse, and run cross-file semantic analysis</td></tr>
+        <tr><td><code>spark run [path]</code></td><td>Start a local live-reload preview server</td></tr>
+        <tr><td><code>spark build --target web</code></td><td>Build standalone HTML + PWA bundle</td></tr>
+        <tr><td><code>spark build --target ios</code></td><td>Export SwiftUI sources + XcodeGen <code>project.yml</code></td></tr>
+        <tr><td><code>spark format [path]</code></td><td>Format <code>.spark</code> source files consistently</td></tr>
+        <tr><td><code>spark test [path]</code></td><td>Execute headless tests in <code>tests/*.test.json</code></td></tr>
+        <tr><td><code>spark doctor [path]</code></td><td>Verify Node.js, project config, and available targets</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="compatibility">
+    <h2>Platform Compatibility</h2>
+    <table>
+      <thead><tr><th>Target</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Headless Runtime (Node 20+)</td><td>Verified</td><td>Full v0.3.6 Alpha feature set</td></tr>
+        <tr><td>Standalone Web / PWA</td><td>Verified</td><td>Self-contained HTML5 + offline manifest</td></tr>
+        <tr><td>Native iOS SwiftUI</td><td>Experimental (Pending Mac CI)</td><td>Requires macOS Xcode or macOS CI runner for simulator/.ipa compilation</td></tr>
+        <tr><td>Android</td><td>Not Implemented</td><td>Planned for Phase 4+</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="roadmap">
+    <h2>Roadmap</h2>
+    <p><strong>v0.3.x Alpha:</strong> macOS iOS Simulator CI verification and SwiftUI stdlib parity.</p>
+    <p><strong>Phase 4:</strong> Standalone <code>spark-lsp</code> + VS Code extension, device hardware APIs, and Android (Jetpack Compose) target.</p>
+  </section>
+
+  <section id="contribute">
+    <h2>Community &amp; Contributing</h2>
+    <p>Spark is MIT-licensed and welcomes contributions. Run <code>npm test</code> before opening a pull request, keep runtime dependencies at zero, and report security issues privately via <code>SECURITY.md</code>.</p>
+  </section>
+</main>
+<footer>Spark Programming Language · v0.3.6-alpha.1 · MIT License</footer>
+</body>
+</html>

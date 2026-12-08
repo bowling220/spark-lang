@@ -1,0 +1,7 @@
+export component ShoppingRow(item, pos):
+  card:
+    row:
+      badge item.aisle
+      text item.name
+    ghost button "Remove":
+      call removeItem(pos)
