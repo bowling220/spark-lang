@@ -26,6 +26,8 @@ function swiftStr(value) {
 
 function translateExpr(expr) {
   return String(expr)
+    .replace(/\b==\s*null\b/g, '== .null')
+    .replace(/\b!=\s*null\b/g, '!= .null')
     .replace(/\blen\(/g, 'sparkLen(')
     .replace(/\btrim\(/g, 'sparkTrim(')
     .replace(/\bupper\(/g, 'sparkUpper(')
@@ -207,7 +209,7 @@ function emitNode(n, indent, ctx) {
       const comp = ctx.components.get(n.name);
       const args = (comp?.params || []).map(p => {
         const expr = Object.hasOwn(n.args || {}, p.name) ? n.args[p.name] : (p.defaultExpr ?? '""');
-        return `${p.name}: ${translateExpr(expr)}`;
+        return `${p.name}: String(describing: ${swiftInterpolate(expr)})`;
       }).join(', ');
       lines.push(`${indent}component_${swiftName(n.name)}(${args})`);
       break;
@@ -287,14 +289,21 @@ function emitNode(n, indent, ctx) {
       lines.push(`${indent}}.accessibilityLabel(${swiftInterpolate(n.labelExpr)})`);
       break;
     }
-    case 'input':
-      lines.push(`${indent}TextField(${swiftInterpolate(n.placeholderExpr)}, text: $${n.bind}).padding(12).background(SparkTheme.surface).foregroundStyle(SparkTheme.text).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityLabel(${swiftInterpolate(n.placeholderExpr)})`);
+    case 'input': {
+      const varType = ctx.varTypes.get(n.bind);
+      const textBinding = varType === 'Int'
+        ? `Binding(get: { String(${n.bind}) }, set: { ${n.bind} = Int($0) ?? 0 })`
+        : varType === 'Double'
+          ? `Binding(get: { String(${n.bind}) }, set: { ${n.bind} = Double($0) ?? 0 })`
+          : `$${n.bind}`;
+      lines.push(`${indent}TextField(${swiftInterpolate(n.placeholderExpr)}, text: ${textBinding}).padding(12).background(SparkTheme.surface).foregroundStyle(SparkTheme.text).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityLabel(${swiftInterpolate(n.placeholderExpr)})`);
       if (n.onSubmit?.length) {
         lines.push(`${indent}  .onSubmit {`);
         for (const a of n.onSubmit) lines.push(...emitAction(a, next + '  ', ctx));
         lines.push(`${indent}  }`);
       }
       break;
+    }
     case 'notes':
       lines.push(`${indent}TextEditor(text: $${n.bind}).scrollContentBackground(.hidden).frame(minHeight: 100).padding(10).background(SparkTheme.surface).foregroundStyle(SparkTheme.text).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))`);
       break;
@@ -412,6 +421,7 @@ struct SparkErrorInfo {
   let status: Int
 }
 
+@dynamicMemberLookup
 enum SparkValue: Codable, Equatable, CustomStringConvertible {
   case null
   case bool(Bool)
@@ -419,6 +429,11 @@ enum SparkValue: Codable, Equatable, CustomStringConvertible {
   case string(String)
   case array([SparkValue])
   case object([String: SparkValue])
+
+  subscript(dynamicMember member: String) -> SparkValue {
+    if case .object(let dict) = self { return dict[member] ?? .null }
+    return .null
+  }
 
   init(from decoder: Decoder) throws {
     let c = try decoder.singleValueContainer()
@@ -566,6 +581,7 @@ func sparkLen<T: Collection>(_ v: T) -> Int { v.count }
 func sparkTrim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 func sparkUpper(_ s: String) -> String { s.uppercased() }
 func sparkLower(_ s: String) -> String { s.lowercased() }
+func sparkRound(_ v: Int, _ digits: Int = 0) -> Int { v }
 func sparkRound(_ v: Double, _ digits: Int = 0) -> Double { let f = pow(10.0, Double(digits)); return (v * f).rounded() / f }
 func sparkContains(_ s: String, _ sub: String) -> Bool { s.contains(sub) }
 func sparkContains<T: Equatable>(_ arr: [T], _ item: T) -> Bool { arr.contains(item) }
